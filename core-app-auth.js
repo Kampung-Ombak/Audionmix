@@ -388,6 +388,21 @@
     recordEvent(eventType, projectContext, details = {}) {
       return recordProcessEvent(eventType, projectContext, details);
     },
+    sendArtifact(file, projectContext, role = "rendered-video") {
+      const context = normalizeProjectContext(projectContext);
+      if (!embeddedInSongnmfy || !appSessionToken || appId !== "audionmix" ||
+          role !== "rendered-video" || !context || !(file instanceof File) ||
+          file.size <= 0 || file.size > 25 * 1024 * 1024 ||
+          !/^video\/mp4$/i.test(file.type || "") || !/\.mp4$/i.test(file.name || "")) return false;
+      window.parent.postMessage({
+        type: "SONGNMFY_STUDIO_ARTIFACT_SAVE",
+        appId,
+        role,
+        projectContext: context,
+        file
+      }, SONGNMFY_PARENT_ORIGIN);
+      return true;
+    },
     sendFiles(targetAppId, files, projectContext = null) {
       const target = String(targetAppId || "");
       const selected = Array.from(files || []);
