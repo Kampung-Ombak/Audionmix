@@ -4953,8 +4953,8 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
         document.getElementById('audioInput').addEventListener('change', async (e) => {
             const files = Array.from(e.target.files);
             if (files.length === 0) return;
-            const newTracks = await pairAudioAndSrtFiles(files);
             const projectContext = window.SONGNMFYStudioHandoff?.getCurrentImportContext?.() || null;
+            const newTracks = await pairAudioAndSrtFiles(files);
             newTracks.forEach(track => {
                 track.projectContext = projectContext;
                 playlist.push(track);
