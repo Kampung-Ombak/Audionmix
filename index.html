@@ -6089,6 +6089,19 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
             } else if (blob.size > 25 * 1024 * 1024) {
                 details.status = "completed_hash_skipped_over_25mb";
             }
+            if (renderMode === "single" && blob.size > 0 && blob.size <= 25 * 1024 * 1024) {
+                try {
+                    const artifactName = String(outputFileName || "AUDIONMIX-RENDER.mp4").replace(/[^a-z0-9._ -]/gi, "_").slice(0, 240);
+                    const artifactFile = new File([blob], artifactName.toLowerCase().endsWith(".mp4") ? artifactName : artifactName + ".mp4", {
+                        type: blob.type || "video/mp4"
+                    });
+                    details.status = window.SONGNMFYStudioHandoff?.sendArtifact?.(artifactFile, projectContext, "rendered-video")
+                        ? "completed_and_proof_attachment_sent"
+                        : "completed_proof_attachment_unavailable";
+                } catch (_) {
+                    details.status = "completed_proof_attachment_failed";
+                }
+            }
             window.SONGNMFYStudioHandoff?.recordEvent?.("render_completed", projectContext, details);
         }
 
