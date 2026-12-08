@@ -75,6 +75,6 @@ CORE memiliki draft kontrak metadata handoff, tetapi belum ada provider storage 
 - Branch: `docs/project-handoff-status`.
 - Perubahan: menambahkan dokumen ini berdasarkan audit read-only main.
 - Kode aplikasi: tidak diubah.
-- Pengujian: menunggu CI PR untuk file dokumentasi.
+- Pengujian: GitHub Actions [run 48040992093](https://github.com/Kampung-Ombak/Audionmix/actions/runs/48040992093) completed/success pada commit `9a7966554566910127cdf4b6ea28b36a0babe20d`; syntax inline JavaScript dan asset checks lulus. Ini static validation, bukan tes browser/video render runtime.
 - Deployment: tidak dilakukan; PR belum digabung.
 - Risiko tersisa: belum ada browser runtime/video render regression test pada audit ini; integrasi akun dan storage belum aktif.
