@@ -21,6 +21,8 @@ test("real CORE child auth client: SSO, authorized file import, send policy, and
   assert.ok(appHtml.includes("const newTracks = await pairAudioAndSrtFiles(files);"), "AUDIONMIX must keep its existing audio/SRT pairing handler");
   assert.ok(appHtml.includes("track.projectContext = projectContext;"), "AUDIONMIX must keep the Project ID on imported playlist tracks");
   assert.ok(appHtml.includes('recordEvent?.("render_completed", projectContext'), "AUDIONMIX must record the completed render step");
+  assert.ok(appHtml.includes('sendArtifact?.(artifactFile, projectContext, "rendered-video")'), "small single-track MP4 output must be offered to its Production Proof");
+  assert.ok(authSource.includes('sendArtifact(file, projectContext, role = "rendered-video")'), "AUDIONMIX auth client must expose the constrained final-video attachment method");
   const browser = await chromium.launch({ headless: true });
   let logoutRequests = 0;
   try {
@@ -50,6 +52,7 @@ test("real CORE child auth client: SSO, authorized file import, send policy, and
           'child().postMessage({type:"SONGNMFY_FILE_HANDOFF_RECEIVE",appId:APP_ID,sourceAppId:' + JSON.stringify(VALID_SOURCE) + ',projectContext:' + JSON.stringify(PROJECT_CONTEXT) + ',files:[good]},CHILD_ORIGIN);}' +
         'if(data.type==="SONGNMFY_FILE_HANDOFF_SEND"&&data.appId===APP_ID){document.body.dataset.childSent=data.targetAppId;document.body.dataset.childProjectId=data.projectContext?.projectId||"";}' +
         'if(data.type==="SONGNMFY_STUDIO_PROCESS_EVENT"&&data.appId===APP_ID){document.body.dataset.studioEvent=data.eventType||"";document.body.dataset.studioProjectId=data.projectContext?.projectId||"";}' +
+        'if(data.type==="SONGNMFY_STUDIO_ARTIFACT_SAVE"&&data.appId===APP_ID){document.body.dataset.artifactName=data.file?.name||"";document.body.dataset.artifactRole=data.role||"";document.body.dataset.artifactProjectId=data.projectContext?.projectId||"";}' +
         'if(data.type==="SONGNMFY_APP_SESSION_LOGGED_OUT"&&data.appId===APP_ID){document.body.dataset.loggedOut="true";}' +
       '});</script></head><body><iframe id="child" src="' + CHILD_ORIGIN + '/"></iframe></body></html>';
 
@@ -155,6 +158,21 @@ test("real CORE child auth client: SSO, authorized file import, send policy, and
       assert.equal(await page.locator("body").getAttribute("data-child-sent"), null,
         "AUDIONMIX must not send files onward");
     }
+
+    const artifactAccepted = await childFrame.evaluate(context => {
+      const artifact = new File(["small fixture mp4"], "fixture-render.mp4", { type: "video/mp4" });
+      return window.SONGNMFYStudioHandoff.sendArtifact(artifact, context, "rendered-video");
+    }, PROJECT_CONTEXT);
+    assert.equal(artifactAccepted, true, "AUDIONMIX should send a valid small MP4 artifact to its trusted parent");
+    await page.waitForFunction(() => document.body.dataset.artifactName === "fixture-render.mp4");
+    assert.equal(await page.locator("body").getAttribute("data-artifact-project-id"), PROJECT_CONTEXT.projectId);
+    assert.equal(await page.locator("body").getAttribute("data-artifact-role"), "rendered-video");
+
+    const invalidArtifactAccepted = await childFrame.evaluate(context => {
+      const image = new File(["not mp4"], "not-video.jpg", { type: "image/jpeg" });
+      return window.SONGNMFYStudioHandoff.sendArtifact(image, context, "rendered-video");
+    }, PROJECT_CONTEXT);
+    assert.equal(invalidArtifactAccepted, false, "non-MP4 artifacts must be rejected before postMessage");
 
     await page.evaluate(({ appId, origin }) => {
       document.getElementById("child").contentWindow.postMessage(
