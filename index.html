@@ -4954,7 +4954,16 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
             const files = Array.from(e.target.files);
             if (files.length === 0) return;
             const newTracks = await pairAudioAndSrtFiles(files);
-            newTracks.forEach(track => playlist.push(track));
+            const projectContext = window.SONGNMFYStudioHandoff?.getCurrentImportContext?.() || null;
+            newTracks.forEach(track => {
+                track.projectContext = projectContext;
+                playlist.push(track);
+                if (projectContext) {
+                    window.SONGNMFYStudioHandoff?.recordEvent?.("queue_added", projectContext, {
+                        fileName: track.file.name, mimeType: track.file.type, byteSize: track.file.size
+                    });
+                }
+            });
             if (currentTrackIndex === -1 && playlist.length > 0) loadTrack(0); else renderPlaylist();
             e.target.value = '';
         });
@@ -6034,7 +6043,39 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
             }
         }
 
+        async function reportStudioRenderedBlob(projectContext, inputFileName, outputFileName, blob, renderMode) {
+            if (!projectContext || !(blob instanceof Blob)) return;
+            const details = {
+                inputFileName: String(inputFileName || "").slice(0, 250),
+                outputFileName: String(outputFileName || "").slice(0, 250),
+                mimeType: String(blob.type || "video/mp4"),
+                byteSize: blob.size,
+                renderMode: String(renderMode || "single")
+            };
+            // Keep large video buffers off low-memory PCs. Larger files still receive
+            // a completion event with output filename, MIME type, and byte size.
+            if (blob.size > 0 && blob.size <= 25 * 1024 * 1024 && window.crypto?.subtle) {
+                try {
+                    const digest = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
+                    details.sha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+                } catch (_) {
+                    details.status = "completed_hash_unavailable";
+                }
+            } else if (blob.size > 25 * 1024 * 1024) {
+                details.status = "completed_hash_skipped_over_25mb";
+            }
+            window.SONGNMFYStudioHandoff?.recordEvent?.("render_completed", projectContext, details);
+        }
+
         async function renderSingleTrack(trackIndex) {
+                    const renderTrack = playlist[trackIndex];
+                    const projectContext = renderTrack?.projectContext || null;
+                    const renderInputFileName = renderTrack?.file?.name || "";
+                    if (projectContext) {
+                        window.SONGNMFYStudioHandoff?.recordEvent?.("render_started", projectContext, {
+                            fileName: renderInputFileName, renderMode: "single"
+                        });
+                    }
                     await waitForCanvasFonts();
                     isOfflineRendering = true;
                     isRecording = true;
@@ -6395,9 +6436,18 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                             setTimeout(() => { window.URL.revokeObjectURL(url); document.body.removeChild(a); }, 100);
                             await new Promise(r => setTimeout(r, 1000));
                         }
+                        if (blob && blob.size > 1024) {
+                            await reportStudioRenderedBlob(projectContext, renderInputFileName, downloadName, blob, "single");
+                        }
                         forceGarbageCollection();
         
                     } catch (err) {
+                        if (projectContext) {
+                            window.SONGNMFYStudioHandoff?.recordEvent?.("render_failed", projectContext, {
+                                fileName: renderInputFileName,
+                                errorCode: String(err?.name || (err?.message === "Render dibatalkan pengguna" ? "RENDER_CANCELLED" : "RENDER_ERROR")).slice(0, 80)
+                            });
+                        }
                         if (err.message !== "Render dibatalkan pengguna") {
                             indicator.textContent = 'GAGAL RENDER';
                             playlistIndicator.textContent = `Error: ${err.message}`;
