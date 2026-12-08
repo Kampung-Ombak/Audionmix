@@ -5490,6 +5490,15 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                 }
 
         async function startCombinedRenderProcess() {
+                    const combinedProjectContexts = Array.from(new Map(
+                        playlist.map(track => track?.projectContext).filter(Boolean)
+                            .map(context => [context.projectId, context])
+                    ).values());
+                    combinedProjectContexts.forEach(context => {
+                        window.SONGNMFYStudioHandoff?.recordEvent?.("render_started", context, {
+                            renderMode: "combined", queueCount: playlist.length
+                        });
+                    });
                     isRenderingPlaylist = true;
                     abortOfflineRender = false;
         
@@ -5876,6 +5885,13 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                         if (streamTarget instanceof Mp4Muxer.FileSystemWritableFileStreamTarget) {
                             statusIndicator.textContent = `Tersimpan: ${downloadName}`;
                             await new Promise(r => setTimeout(r, 800));
+                            combinedProjectContexts.forEach(context => {
+                                window.SONGNMFYStudioHandoff?.recordEvent?.("render_completed", context, {
+                                    outputFileName: downloadName, mimeType: "video/mp4",
+                                    renderMode: "combined", queueCount: playlist.length,
+                                    status: "completed_streamed_to_user_directory"
+                                });
+                            });
                         } else {
                             const blob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
                             if (blob && blob.size > 1024) {
@@ -5885,6 +5901,9 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                                 document.body.appendChild(a); a.click();
                                 setTimeout(() => { window.URL.revokeObjectURL(url); document.body.removeChild(a); }, 100);
                                 await new Promise(r => setTimeout(r, 1000));
+                                for (const projectContext of combinedProjectContexts) {
+                                    await reportStudioRenderedBlob(projectContext, "combined-playlist", downloadName, blob, "combined");
+                                }
                             }
                         }
         
@@ -5893,6 +5912,12 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                         showNotification("Video gabungan berhasil dirender!");
         
                     } catch (err) {
+                        combinedProjectContexts.forEach(context => {
+                            window.SONGNMFYStudioHandoff?.recordEvent?.("render_failed", context, {
+                                renderMode: "combined",
+                                errorCode: String(err?.name || "COMBINED_RENDER_ERROR").slice(0, 80)
+                            });
+                        });
                         statusIndicator.textContent = 'GAGAL RENDER';
                         playlistIndicator.textContent = `Error: ${err.message || 'Kesalahan tidak diketahui'}`;
                         showNotification(`Gagal merender gabungan: ${err.message || 'Kesalahan tidak diketahui'}`);
