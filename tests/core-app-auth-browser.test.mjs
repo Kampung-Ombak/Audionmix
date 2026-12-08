@@ -14,8 +14,11 @@ const AUDIONMIX_ORIGIN = "https://songnmfy-audionmix-preview.pages.dev";
 const CHILD_ORIGIN = APP_ID === "audio-mixer" ? MIXER_ORIGIN : AUDIONMIX_ORIGIN;
 const WORKER_ORIGIN = "https://songnmfy-core-auth-preview-songnmfy-backend.ocak-fn22.workers.dev";
 const authSource = fs.readFileSync(new URL("../core-app-auth.js", import.meta.url), "utf8");
+const appHtml = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
 
 test("real CORE child auth client: SSO, authorized file import, send policy, and logout", async () => {
+  assert.ok(appHtml.includes("const newTracks = await pairAudioAndSrtFiles(files);"), "AUDIONMIX must keep its existing audio/SRT pairing handler");
+  assert.ok(appHtml.includes("newTracks.forEach(track => playlist.push(track));"), "AUDIONMIX must append imported tracks to its existing playlist");
   const browser = await chromium.launch({ headless: true });
   let logoutRequests = 0;
   try {
