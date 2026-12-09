@@ -142,3 +142,14 @@ CORE memiliki draft kontrak metadata handoff, tetapi belum ada provider storage 
 - Live deploy belum boleh dianggap sukses hanya dari CI: fetch pada https://songnmfy-audionmix-preview.pages.dev/sw.js masih mengembalikan cache v80 saat audit. Workflow dedicated Preview [48367689239](https://github.com/Kampung-Ombak/SONGNMFY-PRODUCTION/actions/runs/48367689239) dipicu untuk memperbarui child preview; verifikasi final menunggu hasil dan pemeriksaan sw.js live v81.
 - Tidak ada perubahan mesin render, visualizer, codec/encoder, playlist, subtitle/SRT, SSO, CORE Worker, D1, Firebase atau Production. PR #4 tetap open/draft.
 - Berikutnya: verifikasi deployment Preview; lalu hard refresh, cek notifikasi folder fallback, uji satu lagu 1080p/24 FPS. Bila masih lambat, kumpulkan durasi lagu, resolusi/FPS, efek, metode render, dan spesifikasi PC sebelum menyentuh frame scheduler/encoder. Jangan menulis ulang renderer.
+
+
+## 10 DESEMBER 2026 — DEPLOYMENT PERBAIKAN RENDER KE PAGES PREVIEW TERVERIFIKASI
+
+- Deployment dedicated Pages Preview workflow [48367689239](https://github.com/Kampung-Ombak/SONGNMFY-PRODUCTION/actions/runs/48367689239) SUCCESS, job AUDIONMIX mengunggah source revision 9a7ce5ef7fc5aeac0915e7e0ab68b41451ec099f dari branch feature/songnmfy-single-login-sso-preview.
+- Deployment immutable: https://0fd0905a.songnmfy-audionmix-preview.pages.dev. Named Preview: https://songnmfy-audionmix-preview.pages.dev.
+- Live fetch pada named Preview memastikan sw.js telah berubah ke CACHE_NAME audionmix-pwa-v81. Status sebelumnya “deployment belum terverifikasi” kini superseded.
+- Ini hanya membuktikan source asset terbit pada dedicated Preview; belum membuktikan pemilih folder, kecepatan render, atau hasil video telah diuji langsung oleh pemilik.
+- Pemilik melaporkan playback hasil ekspor sudah normal di AUDIONMIX. Render tetap OPEN sampai pengujian folder/fallback dan video output dilakukan.
+- Instruksi acceptance: hard refresh halaman Studio Preview, buka AUDIONMIX, tekan Start Render dan pastikan notifikasi menjelaskan bahwa folder picker tidak dapat digunakan dari iframe. Output jatuh ke Downloads browser; aktifkan Chrome Settings → Downloads → Ask where to save each file untuk memilih lokasi setiap MP4.
+- Benchmark awal: render satu lagu pada 1080p/24 FPS dan catat durasi serta kualitas. Jangan mengubah renderer/visualizer/encoder sebelum hasil tes perangkat tersedia.
