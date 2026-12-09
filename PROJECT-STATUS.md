@@ -153,3 +153,17 @@ CORE memiliki draft kontrak metadata handoff, tetapi belum ada provider storage 
 - Pemilik melaporkan playback hasil ekspor sudah normal di AUDIONMIX. Render tetap OPEN sampai pengujian folder/fallback dan video output dilakukan.
 - Instruksi acceptance: hard refresh halaman Studio Preview, buka AUDIONMIX, tekan Start Render dan pastikan notifikasi menjelaskan bahwa folder picker tidak dapat digunakan dari iframe. Output jatuh ke Downloads browser; aktifkan Chrome Settings → Downloads → Ask where to save each file untuk memilih lokasi setiap MP4.
 - Benchmark awal: render satu lagu pada 1080p/24 FPS dan catat durasi serta kualitas. Jangan mengubah renderer/visualizer/encoder sebelum hasil tes perangkat tersedia.
+
+
+## 10 DESEMBER 2026 — NOTIFIKASI FOLDER DIPERBAIKI; FRAME RENDER OPTIMIZED DENGAN DURASI MP4 TETAP
+
+- Pemilik meminta render dipercepat tetapi menegaskan output MP4 harus tetap video normal (durasi audio tidak boleh dipercepat). Resolusi/FPS yang biasa dipakai: 2K/30 FPS.
+- Penyebab toast tidak terlihat: #notification-modal z-index 1000 dan top 20px, kalah dari header kuning z-index 10000. Perbaikan: z-index 10050, top 66px, text wrap, max-width, long message 8 detik. Notifikasi harus tampak di bawah header.
+- Folder picker tetap tidak bisa dibuka dari iframe lintas-origin Studio karena pembatasan browser; toast menjelaskan hasil render jatuh ke Downloads browser. Chrome Settings → Downloads → Ask where to save each file meminta lokasi untuk tiap MP4, bukan folder handle permanen.
+- Mesin render kedua mode kini tidak lagi menunggu OfflineAudioContext suspend/resume satu kali per frame. Visualizer spectrum langsung dihitung dari PCM asli memakai FFT 2048-point (1024 bins), Blackman window dan smoothing 0.68. Sampling window berakhir pada timestamp frame.
+- MP4 tetap CFR: frameCount = ceil(duration × FPS), currentTime = frameIdx/FPS, video frame duration = 1/FPS; mode combined memakai totalVideoFramesEncoded/FPS untuk continuous timestamps. AudioEncoder dan jumlah PCM samples tetap menggunakan originalAudioBuffer. Tidak ada skip frames, mempercepat audio, atau menyingkat durasi output. Kualitas spektrum/visualizer runtime tetap harus dicek manual.
+- Source feature branch commit `84e714a0a8135f98de2583fc76397894028843f2` (frame loop + toast), `14382334eb69a0dd8ebcc60e3568a91b3a6f9bd7` (time-aligned FFT window), `8d0bb0549b7dbb5f3e01c72337b65636c45898b3` (SW v82), `088d4417f415255ff23a3878ffc2de3791b66ea7` (browser test expectations).
+- Tests [48370873354](https://github.com/Kampung-Ombak/Audionmix/actions/runs/48370873354) SUCCESS: inline app syntax/assets, CFR/duration invariants, toast visibility, FFT peak/bin count, and Playwright CORE SSO/import.
+- Dedicated Pages Preview deploy [48371152812](https://github.com/Kampung-Ombak/SONGNMFY-PRODUCTION/actions/runs/48371152812) SUCCESS. Source revision 088d4417f415255ff23a3878ffc2de3791b66ea7. Immutable URL https://42f4e9cc.songnmfy-audionmix-preview.pages.dev; named Preview https://songnmfy-audionmix-preview.pages.dev. Live sw.js confirms CACHE_NAME audionmix-pwa-v82.
+- **Manual render acceptance remains OPEN**: pemilik perlu Ctrl+F5 pada Studio Preview, pastikan toast folder terlihat, render satu lagu full pada 2K/30 FPS, lalu cek durasi MP4 normal, A/V sync, visualizer, serta waktu render dibanding sebelumnya. Jangan tulis “lebih cepat” sebagai PASS sampai ada hasil uji langsung.
+- Tidak ada perubahan Mixer, Production, SSO/CORE Worker/D1/Firebase, playlist, SRT pairing, Production Proof atau ZIP. PR #4 open/draft.
