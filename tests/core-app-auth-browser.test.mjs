@@ -24,8 +24,10 @@ test("real CORE child auth client: SSO, authorized file import, send policy, and
     "the SSO bridge must start before the large child engine scripts");
   assert.ok(appHtml.includes("window.SONGNMFYFirebaseReady"),
     "Firebase must load only for standalone mode, not block embedded SSO");
-  assert.doesNotMatch(appHtml, /<script src="https:\/\/www\\.gstatic\\.com\/firebasejs\/13\\.4\\.0\/firebase-(?:app|auth)-compat\\.js"><\/script>/,
-    "embedded pages must not synchronously load a second Firebase SDK");
+  assert.equal(appHtml.includes('<script src="https://www.gstatic.com/firebasejs/13.4.0/firebase-app-compat.js"></script>'), false,
+    "embedded pages must not synchronously load the Firebase app SDK");
+  assert.equal(appHtml.includes('<script src="https://www.gstatic.com/firebasejs/13.4.0/firebase-auth-compat.js"></script>'), false,
+    "embedded pages must not synchronously load the Firebase auth SDK");
   assert.ok(appHtml.includes("const newTracks = await pairAudioAndSrtFiles(files);"), "AUDIONMIX must keep its existing audio/SRT pairing handler");
   assert.ok(appHtml.includes("track.projectContext = projectContext;"), "AUDIONMIX must keep the Project ID on imported playlist tracks");
   assert.ok(appHtml.includes('recordEvent?.("render_completed", projectContext'), "AUDIONMIX must record the completed render step");
