@@ -96,3 +96,10 @@ CORE memiliki draft kontrak metadata handoff, tetapi belum ada provider storage 
 - Pengujian: GitHub Actions [run 48040992093](https://github.com/Kampung-Ombak/Audionmix/actions/runs/48040992093) completed/success pada commit `9a7966554566910127cdf4b6ea28b36a0babe20d`; syntax inline JavaScript dan asset checks lulus. Ini static validation, bukan tes browser/video render runtime.
 - Deployment: tidak dilakukan; PR belum digabung.
 - Risiko tersisa: belum ada browser runtime/video render regression test pada audit ini; integrasi akun dan storage belum aktif.
+
+## 10 DESEMBER 2026 — STATUS PIPELINE: FILE SUMBER SUDAH DITERIMA AUDIO MIXER, AUDIONMIX MENUNGGU HASIL MASTERING
+
+- Pemilik mengonfirmasi file `hatiku` dari SONGNMFY sudah muncul di antrean AUDIO MIXER melalui handoff otomatis. Belum ada laporan bahwa proses mastering sudah selesai atau hasilnya telah dikirim ke AUDIONMIX.
+- Karena itu belum ada acceptance inbound file untuk AUDIONMIX pada tahap ini. Jangan mencatat audio/SRT pairing, playback, renderer, MP4 output, atau export ZIP sebagai lulus.
+- Langkah berikutnya setelah AUDIO MIXER menghasilkan output mastering: buka AUDIONMIX dari Studio host, terima file hasil mastering melalui handoff, pastikan playlist append dan Project ID dipertahankan, kemudian uji playback dan render single-track.
+- Branch Preview `feature/songnmfy-single-login-sso-preview` dan PR #4 tetap menjadi target integrasi. Tidak ada perubahan source, service worker, playlist, subtitle/SRT, renderer, PWA, konfigurasi, atau Pages deployment saat mencatat status ini.
