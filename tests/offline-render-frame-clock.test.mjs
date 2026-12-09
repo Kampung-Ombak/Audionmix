@@ -38,13 +38,21 @@ test("single and combined MP4 rendering retain a constant frame clock and normal
     "the original PCM audio sample count must remain unchanged");
 });
 
-test("render folder notice is visible above the AUDIONMIX header and stays readable", () => {
-  assert.match(html, /#notification-modal \{[\s\S]*?top: 66px;[\s\S]*?z-index: 10050;/,
-    "notification must render below the yellow app header and above app content");
-  assert.match(html, /notif\.style\.zIndex = '10050'/,
-    "notification must not be hidden by the header stacking layer");
-  assert.match(html, /String\(msg\)\.length > 100 \? 8000 : 5000/,
-    "long folder guidance must remain visible long enough to read");
+test("render folder notice is forced visible and painted before render setup begins", () => {
+  assert.match(html, /#notification-modal \{[\s\S]*?top: 82px;[\s\S]*?z-index: 2147483647;/,
+    "notification must sit below the app header and above app content");
+  assert.match(html, /notif\.style\.setProperty\('display', 'block', 'important'\)/,
+    "notification must not inherit a hidden display state");
+  assert.match(html, /notif\.style\.setProperty\('visibility', 'visible', 'important'\)/,
+    "notification must explicitly remain visible");
+  assert.match(html, /notif\.style\.setProperty\('z-index', '2147483647', 'important'\)/,
+    "notification must stay above all app stacking layers");
+  assert.match(html, /String\(msg\)\.length > 100 \? 10000 : 6000/,
+    "folder guidance must remain visible long enough to read");
+  assert.match(html, /await new Promise\(resolve => setTimeout\(resolve, 180\)\);[\s\S]*?startCombinedRenderProcess\(\)/,
+    "the browser must get a paint opportunity before render initialization");
+  assert.match(html, /let renderStartPending = false;/,
+    "a short render-start delay must not allow duplicate starts");
 });
 
 test("2048-point offline FFT returns the same 1024-bin spectrum shape", () => {
