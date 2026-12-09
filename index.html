@@ -397,7 +397,9 @@
         
         #notification-modal {
             position: fixed;
-            top: 66px;
+            display: block;
+            visibility: visible;
+            top: 82px;
             left: 50%;
             transform: translateX(-50%);
             max-width: min(680px, calc(100% - 24px));
@@ -415,7 +417,7 @@
             opacity: 0;
             pointer-events: none;
             transition: opacity 0.3s;
-            z-index: 10050;
+            z-index: 2147483647;
         }
 
         .playlist-panel {
@@ -3999,6 +4001,7 @@ body[data-theme] .workspace input[type="range"]::-moz-range-progress { backgroun
         let isRenderingPlaylist = false;
         let renderQueueIndex = 0;
         let isRecording = false;
+        let renderStartPending = false;
         let abortOfflineRender = false;
         let exportDirectoryHandle = null;
         let muxer = null;
@@ -4042,12 +4045,22 @@ body[data-theme] .workspace input[type="range"]::-moz-range-progress { backgroun
             const notif = document.getElementById('notification-modal');
             if (!notif) return;
             notif.textContent = msg;
-            notif.style.zIndex = '10050';
-            notif.style.top = '66px';
-            notif.style.opacity = '1';
+            notif.setAttribute('role', 'status');
+            notif.setAttribute('aria-live', 'polite');
+            notif.style.setProperty('position', 'fixed', 'important');
+            notif.style.setProperty('display', 'block', 'important');
+            notif.style.setProperty('visibility', 'visible', 'important');
+            notif.style.setProperty('z-index', '2147483647', 'important');
+            notif.style.setProperty('top', '82px', 'important');
+            notif.style.setProperty('left', '50%', 'important');
+            notif.style.setProperty('transform', 'translateX(-50%)', 'important');
+            notif.style.setProperty('opacity', '1', 'important');
+            notif.style.setProperty('pointer-events', 'none', 'important');
             if (notif._hideTimer) clearTimeout(notif._hideTimer);
-            const displayMs = String(msg).length > 100 ? 8000 : 5000;
-            notif._hideTimer = setTimeout(() => { notif.style.opacity = '0'; }, displayMs);
+            const displayMs = String(msg).length > 100 ? 10000 : 6000;
+            notif._hideTimer = setTimeout(() => {
+                notif.style.setProperty('opacity', '0', 'important');
+            }, displayMs);
         }
 
         function bindButtonGroup(groupId, category, key) {
@@ -6559,11 +6572,13 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                 }
 
         document.getElementById('btnRekam').addEventListener('click', async function() {
-            if (!isRecording) {
+            if (renderStartPending) return;
+            if (!isRecording && !isRenderingPlaylist) {
                 if (playlist.length === 0) {
                     showNotification('Harap tambahkan Audio terlebih dahulu!');
                     return;
                 }
+                renderStartPending = true;
                 if (window.top !== window.self) {
                     exportDirectoryHandle = null;
                     showNotification('Folder tidak bisa dipilih dari Studio karena AUDIONMIX terbuka di iframe. Hasil render akan masuk ke Unduhan browser. Untuk memilih lokasi per file, aktifkan Chrome > Setelan > Download > Tanyakan lokasi penyimpanan.');
@@ -6585,6 +6600,9 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                 isPlaying = false;
                 if (audioElement) audioElement.pause();
                 if (typeof updatePlayBtn === 'function') updatePlayBtn();
+                // Let the browser paint the folder guidance before CPU-heavy render setup begins.
+                await new Promise(resolve => setTimeout(resolve, 180));
+                renderStartPending = false;
                 if (state.render.method === 'gabung') startCombinedRenderProcess();
                 else startBatchRenderProcess();
             } else {
