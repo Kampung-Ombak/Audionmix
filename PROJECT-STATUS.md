@@ -119,3 +119,12 @@ CORE memiliki draft kontrak metadata handoff, tetapi belum ada provider storage 
 - **Belum PASS:** inbound handoff ke AUDIONMIX, Project ID/playlist/SRT pairing, playback, render single-track, output MP4, dan ZIP.
 - Langkah berikutnya berada di AUDIO MIXER: playback item yang diterima, lalu mastering/export. Setelah output siap, lanjutkan uji penerimaan di AUDIONMIX.
 - Tidak ada perubahan source, service worker, playlist, subtitle/SRT, renderer, PWA, konfigurasi, atau deployment AUDIONMIX saat mencatat update ini.
+
+
+## 10 DESEMBER 2026 — ACCEPTANCE PEMILIK: HASIL EKSPOR AUDIO MIXER MASUK KE AUDIONMIX
+
+- Pemilik mengonfirmasi ekspor dari AUDIO MIXER berhasil dan hasil ekspor masuk ke AUDIONMIX.
+- **PASS manual:** inbound handoff file hasil ekspor AUDIO MIXER ke AUDIONMIX, sesuai konfirmasi pemilik.
+- **Belum diverifikasi:** apakah item telah diputar normal di AUDIONMIX; Project ID/metadata; playlist append/retensi item lama; SRT pairing; render single-track/gabungan; output MP4; dan ZIP Production Proof.
+- Tahap berikutnya: periksa item hasil ekspor pada AUDIONMIX, pastikan tampil di playlist, putar audionya, lalu uji render single-track. Jangan mengubah renderer, playlist, subtitle, PWA, atau service worker sebelum ada masalah yang teramati.
+- Tidak ada perubahan source, konfigurasi, service worker, renderer, atau deployment AUDIONMIX ketika acceptance ini dicatat.
