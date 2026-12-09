@@ -19,6 +19,9 @@ assert.match(authSource, /pendingUnlockMember/);
 assert.match(authSource, /documentReady = document\.readyState !== "loading"/);
 assert.match(authSource, /document\.addEventListener\("DOMContentLoaded"/);
 const appHtml = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+const serviceWorkerSource = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
+assert.match(serviceWorkerSource, /audionmix-pwa-v80/, "Preview must install a new PWA app-shell cache so an older cached index.html is replaced");
+assert.match(serviceWorkerSource, /cache\.addAll\(APP_SHELL\).*self\.skipWaiting\(\)/s, "the refreshed app shell must activate without leaving the old worker in control");
 
 test("real CORE child auth client: SSO, authorized file import, send policy, and logout", async () => {
   const authBridgeIndex = appHtml.indexOf('<script src="./core-app-auth.js"></script>');
