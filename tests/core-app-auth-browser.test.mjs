@@ -18,6 +18,14 @@ const authSource = fs.readFileSync(new URL("../core-app-auth.js", import.meta.ur
 const appHtml = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
 
 test("real CORE child auth client: SSO, authorized file import, send policy, and logout", async () => {
+  const authBridgeIndex = appHtml.indexOf('<script src="./core-app-auth.js"></script>');
+  const firstEngineIndex = appHtml.indexOf("function renderLoop(");
+  assert.ok(authBridgeIndex > appHtml.indexOf("<body") && firstEngineIndex > authBridgeIndex,
+    "the SSO bridge must start before the large child engine scripts");
+  assert.ok(appHtml.includes("window.SONGNMFYFirebaseReady"),
+    "Firebase must load only for standalone mode, not block embedded SSO");
+  assert.doesNotMatch(appHtml, /<script src="https:\/\/www\\.gstatic\\.com\/firebasejs\/13\\.4\\.0\/firebase-(?:app|auth)-compat\\.js"><\/script>/,
+    "embedded pages must not synchronously load a second Firebase SDK");
   assert.ok(appHtml.includes("const newTracks = await pairAudioAndSrtFiles(files);"), "AUDIONMIX must keep its existing audio/SRT pairing handler");
   assert.ok(appHtml.includes("track.projectContext = projectContext;"), "AUDIONMIX must keep the Project ID on imported playlist tracks");
   assert.ok(appHtml.includes('recordEvent?.("render_completed", projectContext'), "AUDIONMIX must record the completed render step");
@@ -25,6 +33,8 @@ test("real CORE child auth client: SSO, authorized file import, send policy, and
   assert.ok(authSource.includes('sendArtifact(file, projectContext, role = "rendered-video")'), "AUDIONMIX auth client must expose the constrained final-video attachment method");
   const browser = await chromium.launch({ headless: true });
   let logoutRequests = 0;
+  let sessionRequests = 0;
+  let meRequests = 0;
   try {
     const context = await browser.newContext();
     const page = await context.newPage();
@@ -64,10 +74,6 @@ test("real CORE child auth client: SSO, authorized file import, send policy, and
         'workerUrl:' + JSON.stringify(WORKER_ORIGIN) + ',' +
         'expectedOrigin:' + JSON.stringify(CHILD_ORIGIN) + ',' +
         'firebase:{apiKey:"test-only",authDomain:"test.invalid",projectId:"test-only"}};' +
-      'const mockAuth={currentUser:null,setPersistence:async()=>{},onAuthStateChanged(callback){callback(null);return()=>{};},signOut:async()=>{}};' +
-      'function mockFirebaseAuth(){return mockAuth;}' +
-      'mockFirebaseAuth.Auth={Persistence:{NONE:"none",LOCAL:"local"}};' +
-      'window.firebase={apps:[],initializeApp(){this.apps.push({name:"test"});},auth:mockFirebaseAuth};' +
       'document.getElementById(' + JSON.stringify(INPUT_ID) + ').addEventListener("change",event=>{' +
         'document.body.dataset.imported=Array.from(event.target.files).map(file=>file.name).join(",");' +
         'const context=window.SONGNMFYStudioHandoff?.getCurrentImportContext?.();document.body.dataset.importProjectId=context?.projectId||"";' +
@@ -94,14 +100,20 @@ test("real CORE child auth client: SSO, authorized file import, send policy, and
       }
       const pathname = new URL(request.url()).pathname;
       if (pathname.endsWith("/auth/session")) {
+        sessionRequests++;
         await route.fulfill({
           status: 200, contentType: "application/json", headers: corsHeaders,
-          body: JSON.stringify({ appId: APP_ID, sessionToken: "test-app-session-token-".repeat(3) })
+          body: JSON.stringify({
+            appId: APP_ID,
+            sessionToken: "test-app-session-token-".repeat(3),
+            member: { uid: "fixture-member", email: "member@example.test", displayName: "Fixture Member", role: "member", status: "active" }
+          })
         });
       } else if (pathname.endsWith("/me")) {
+        meRequests++;
         await route.fulfill({
-          status: 200, contentType: "application/json", headers: corsHeaders,
-          body: JSON.stringify({ appId: APP_ID, member: { uid: "fixture-member", status: "active" } })
+          status: 404, contentType: "application/json", headers: corsHeaders,
+          body: JSON.stringify({ error: "UNNECESSARY_SECOND_ME_REQUEST" })
         });
       } else if (pathname.endsWith("/auth/logout")) {
         logoutRequests++;
@@ -124,6 +136,8 @@ test("real CORE child auth client: SSO, authorized file import, send policy, and
       "embedded app should show a connection state, not a second login panel");
     assert.equal(await childFrame.locator("#core-app-auth-form").isHidden(), true,
       "embedded SSO must not flash the standalone login form while waiting for the parent token");
+    assert.equal(await childFrame.evaluate(() => typeof window.firebase), "undefined",
+      "embedded child should not load or depend on its own Firebase SDK");
     await childFrame.waitForFunction(() => window.SONGNMFYCoreAppSession?.isAuthenticated() === true, null, { timeout: 10000 }).catch(async error => {
       const childState = await childFrame.evaluate(() => ({
         title: document.querySelector("#core-app-auth-title")?.textContent || "",
@@ -153,7 +167,9 @@ test("real CORE child auth client: SSO, authorized file import, send policy, and
     assert.equal(await page.locator("body").getAttribute("data-studio-project-id"), PROJECT_CONTEXT.projectId,
       "the child must report the accepted import as a process event to the trusted parent");
     assert.equal(await childFrame.evaluate(() => window.SONGNMFYCoreAppSession.isAuthenticated()), true,
-      "child CORE app session should be active only after the mocked /me check");
+      "child CORE app session should activate from the verified /auth/session response");
+    assert.equal(sessionRequests, 1, "the child should exchange one parent Firebase token for exactly one app session");
+    assert.equal(meRequests, 0, "the child must not make a second sequential /me request after session issuance");
 
     const childSendResult = await childFrame.evaluate(({ target }) => {
       const file = new File(["child output"], "child-output.wav", { type: "audio/wav" });
