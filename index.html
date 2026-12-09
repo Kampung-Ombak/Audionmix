@@ -397,9 +397,14 @@
         
         #notification-modal {
             position: fixed;
-            top: 20px;
+            top: 66px;
             left: 50%;
             transform: translateX(-50%);
+            max-width: min(680px, calc(100% - 24px));
+            box-sizing: border-box;
+            overflow-wrap: anywhere;
+            text-align: center;
+            line-height: 1.35;
             background: #facc15;
             color: #0f1115;
             padding: 10px 20px;
@@ -410,7 +415,7 @@
             opacity: 0;
             pointer-events: none;
             transition: opacity 0.3s;
-            z-index: 1000;
+            z-index: 10050;
         }
 
         .playlist-panel {
@@ -4035,9 +4040,14 @@ body[data-theme] .workspace input[type="range"]::-moz-range-progress { backgroun
 
         function showNotification(msg) {
             const notif = document.getElementById('notification-modal');
+            if (!notif) return;
             notif.textContent = msg;
+            notif.style.zIndex = '10050';
+            notif.style.top = '66px';
             notif.style.opacity = '1';
-            setTimeout(() => { notif.style.opacity = '0'; }, 3000);
+            if (notif._hideTimer) clearTimeout(notif._hideTimer);
+            const displayMs = String(msg).length > 100 ? 8000 : 5000;
+            notif._hideTimer = setTimeout(() => { notif.style.opacity = '0'; }, displayMs);
         }
 
         function bindButtonGroup(groupId, category, key) {
@@ -5403,69 +5413,115 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
             }
             return segments;
         }
-        // FFT 256-point dipakai agar penggambaran frame dapat berjalan > realtime.
-        const AUDIONMIX_FFT_N = 256;
-        const AUDIONMIX_FFT_HALF = 128;
+        // 2048-point offline FFT keeps the same 1024-bin spectrum as the live analyser.
+        // Render-time analysis reads the decoded PCM directly; it does not wait for an
+        // OfflineAudioContext suspend/resume cycle for every frame.
+        const AUDIONMIX_FFT_N = 2048;
+        const AUDIONMIX_FFT_HALF = 1024;
         const audionmixFFTRe = new Float32Array(AUDIONMIX_FFT_N);
         const audionmixFFTIm = new Float32Array(AUDIONMIX_FFT_N);
         const audionmixFFTHann = new Float32Array(AUDIONMIX_FFT_N);
         const audionmixFFTBitRev = new Uint16Array(AUDIONMIX_FFT_N);
         const audionmixFFTSmooth = new Float32Array(AUDIONMIX_FFT_HALF);
         let audionmixFFTReady = false;
+
         function prepareAudionmixFFT() {
             if (audionmixFFTReady) return;
+            const bitCount = Math.round(Math.log2(AUDIONMIX_FFT_N));
             for (let i = 0; i < AUDIONMIX_FFT_N; i++) {
-                audionmixFFTHann[i] = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (AUDIONMIX_FFT_N - 1)));
-                let x = i, r = 0;
-                for (let b = 0; b < 8; b++) { r = (r << 1) | (x & 1); x >>= 1; }
-                audionmixFFTBitRev[i] = r;
+                const phase = (2 * Math.PI * i) / (AUDIONMIX_FFT_N - 1);
+                // Blackman window closely follows the Web Audio AnalyserNode spectrum window.
+                audionmixFFTHann[i] = 0.42 - 0.5 * Math.cos(phase) + 0.08 * Math.cos(2 * phase);
+                let x = i, reversed = 0;
+                for (let bit = 0; bit < bitCount; bit++) {
+                    reversed = (reversed << 1) | (x & 1);
+                    x >>= 1;
+                }
+                audionmixFFTBitRev[i] = reversed;
             }
             audionmixFFTReady = true;
         }
+
         function fillAudionmixOfflineSpectrum(channelData, sampleRate, time, out) {
             prepareAudionmixFFT();
-            const center = Math.max(0, Math.min(channelData[0].length - 1, Math.round(time * sampleRate)));
+            if (!channelData || !channelData.length || !out) return;
+            const channelLength = channelData[0].length;
+            const center = Math.max(0, Math.min(channelLength - 1, Math.round(time * sampleRate)));
             const start = center - (AUDIONMIX_FFT_N >> 1);
-            const chCount = channelData.length;
+            const channelCount = channelData.length;
+
             for (let i = 0; i < AUDIONMIX_FFT_N; i++) {
-                const src = Math.max(0, Math.min(channelData[0].length - 1, start + i));
+                const sourceIndex = Math.max(0, Math.min(channelLength - 1, start + i));
                 let sample = 0;
-                for (let c = 0; c < chCount; c++) sample += channelData[c][src] || 0;
-                sample /= chCount;
+                for (let channel = 0; channel < channelCount; channel++) {
+                    sample += channelData[channel][sourceIndex] || 0;
+                }
+                sample /= channelCount;
                 audionmixFFTRe[i] = sample * audionmixFFTHann[i];
                 audionmixFFTIm[i] = 0;
             }
+
             for (let i = 0; i < AUDIONMIX_FFT_N; i++) {
                 const j = audionmixFFTBitRev[i];
                 if (j > i) {
-                    let t = audionmixFFTRe[i]; audionmixFFTRe[i] = audionmixFFTRe[j]; audionmixFFTRe[j] = t;
+                    const real = audionmixFFTRe[i];
+                    audionmixFFTRe[i] = audionmixFFTRe[j];
+                    audionmixFFTRe[j] = real;
                 }
             }
-            for (let len = 2; len <= AUDIONMIX_FFT_N; len <<= 1) {
-                const half = len >> 1;
-                const ang = -2 * Math.PI / len;
-                const wR = Math.cos(ang), wI = Math.sin(ang);
-                for (let i = 0; i < AUDIONMIX_FFT_N; i += len) {
-                    let curR = 1, curI = 0;
+
+            for (let length = 2; length <= AUDIONMIX_FFT_N; length <<= 1) {
+                const half = length >> 1;
+                const angle = -2 * Math.PI / length;
+                const stepR = Math.cos(angle), stepI = Math.sin(angle);
+                for (let block = 0; block < AUDIONMIX_FFT_N; block += length) {
+                    let weightR = 1, weightI = 0;
                     for (let j = 0; j < half; j++) {
-                        const a = i + j, b = a + half;
-                        const br = audionmixFFTRe[b] * curR - audionmixFFTIm[b] * curI;
-                        const bi = audionmixFFTRe[b] * curI + audionmixFFTIm[b] * curR;
+                        const a = block + j, b = a + half;
+                        const br = audionmixFFTRe[b] * weightR - audionmixFFTIm[b] * weightI;
+                        const bi = audionmixFFTRe[b] * weightI + audionmixFFTIm[b] * weightR;
                         const ar = audionmixFFTRe[a], ai = audionmixFFTIm[a];
-                        audionmixFFTRe[a] = ar + br; audionmixFFTIm[a] = ai + bi;
-                        audionmixFFTRe[b] = ar - br; audionmixFFTIm[b] = ai - bi;
-                        const nR = curR * wR - curI * wI;
-                        curI = curR * wI + curI * wR; curR = nR;
+                        audionmixFFTRe[a] = ar + br;
+                        audionmixFFTIm[a] = ai + bi;
+                        audionmixFFTRe[b] = ar - br;
+                        audionmixFFTIm[b] = ai - bi;
+                        const nextR = weightR * stepR - weightI * stepI;
+                        weightI = weightR * stepI + weightI * stepR;
+                        weightR = nextR;
                     }
                 }
             }
-            for (let i = 0; i < AUDIONMIX_FFT_HALF; i++) {
-                const mag = Math.sqrt(audionmixFFTRe[i] * audionmixFFTRe[i] + audionmixFFTIm[i] * audionmixFFTIm[i]) / (AUDIONMIX_FFT_N >> 1);
-                const db = 20 * Math.log10(Math.max(1e-7, mag));
+
+            const bins = Math.min(AUDIONMIX_FFT_HALF, out.length);
+            for (let i = 0; i < bins; i++) {
+                const magnitude = Math.sqrt(
+                    audionmixFFTRe[i] * audionmixFFTRe[i] +
+                    audionmixFFTIm[i] * audionmixFFTIm[i]
+                ) / (AUDIONMIX_FFT_N * 0.42);
+                const db = 20 * Math.log10(Math.max(1e-7, magnitude));
                 const raw = Math.max(0, Math.min(255, ((db + 100) / 70) * 255));
-                audionmixFFTSmooth[i] = audionmixFFTSmooth[i] * 0.80 + raw * 0.20;
+                // Preserve the live analyser's smoothingTimeConstant of 0.68.
+                audionmixFFTSmooth[i] = audionmixFFTSmooth[i] * 0.68 + raw * 0.32;
                 out[i] = audionmixFFTSmooth[i] | 0;
             }
+            for (let i = bins; i < out.length; i++) out[i] = 0;
+        }
+
+        function createAudionmixOfflineSpectrumReader(audioBuffer) {
+            const channelData = Array.from(
+                { length: audioBuffer.numberOfChannels },
+                (_, index) => audioBuffer.getChannelData(index)
+            );
+            dataArray = new Uint8Array(AUDIONMIX_FFT_HALF);
+            audionmixFFTSmooth.fill(0);
+            // drawCanvas() keeps using the same analyser interface, but spectrum values
+            // are filled synchronously from the decoded PCM before each timestamped frame.
+            analyser = {
+                getByteFrequencyData(target) {
+                    if (target && target !== dataArray) target.set(dataArray.subarray(0, target.length));
+                }
+            };
+            return (time) => fillAudionmixOfflineSpectrum(channelData, audioBuffer.sampleRate, time, dataArray);
         }
 
         function forceGarbageCollection() {
@@ -5802,97 +5858,62 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
         
                             statusIndicator.textContent = 'RENDER VIDEO... 0%';
                             
-                            const offlineCtx = new OfflineAudioContext(trackChannels, Math.ceil(targetSampleRate * duration), targetSampleRate);
-                            const source = offlineCtx.createBufferSource();
-                            source.buffer = originalAudioBuffer;
-                            analyser = offlineCtx.createAnalyser();
-                            analyser.fftSize = 2048;
-                            analyser.smoothingTimeConstant = 0.68;
-                            dataArray = new Uint8Array(analyser.frequencyBinCount);
-                            source.connect(analyser);
-                            analyser.connect(offlineCtx.destination);
-                            source.start(0);
+                            const updateOfflineSpectrum = createAudionmixOfflineSpectrumReader(originalAudioBuffer);
         
                             const fps = renderFps;
-                            const interval = 1 / fps; 
                             forceGarbageCollection();
                             let frameIdx = 0;
-        
-                            let processFrameResolve;
-                            let processFramePromise = new Promise(resolve => { processFrameResolve = resolve; });
-        
-                            const handleSuspend = async () => {
-                                if (abortOfflineRender) { processFrameResolve(); return; }
-                                
-                                let currentTimeInTrack = frameIdx * interval;
-                                window.offlineCurrentTime = currentTimeInTrack; 
-                                
-                                analyser.getByteFrequencyData(dataArray);
-        
+                            const frameCount = Math.ceil(duration * fps);
+
+                            // Render frames as fast as the device can draw/encode them, while
+                            // preserving the exact 30-FPS (or selected FPS) media timeline.
+                            while (frameIdx < frameCount && !abortOfflineRender) {
+                                const currentTimeInTrack = frameIdx / fps;
+                                window.offlineCurrentTime = currentTimeInTrack;
+                                updateOfflineSpectrum(currentTimeInTrack);
+
                                 if (state.overlay.type === 'video' && state.overlay.element) {
                                     state.overlay.element.currentTime = window.offlineCurrentTime % state.overlay.element.duration;
                                 }
-        
+
                                 if (frameIdx % 30 === 0) {
                                     const progress = Math.min(100, Math.round((currentTimeInTrack / duration) * 100));
                                     statusIndicator.textContent = `RENDER VIDEO... ${progress}%`;
                                     const percent = (currentTimeInTrack / duration) * 100;
-                                    progressBar.style.width = `${percent}%`; progressHandle.style.left = `${percent}%`;
+                                    progressBar.style.width = `${percent}%`;
+                                    progressHandle.style.left = `${percent}%`;
                                     timeDisplay.textContent = `${formatTime(currentTimeInTrack)} / ${formatTime(duration)}`;
-                                    await new Promise(r => setTimeout(r, 0));
+                                    await new Promise(resolve => setTimeout(resolve, 0));
                                 }
-        
+
                                 drawCanvas();
                                 if (renderFrameCtx) {
                                     renderFrameCtx.clearRect(0, 0, renderWidth, renderHeight);
                                     renderFrameCtx.drawImage(canvas, 0, 0, renderWidth, renderHeight);
                                 }
-                                
+
                                 if (videoEncoder.state === 'configured') {
-                                    let videoTimestamp = Math.round((totalVideoFramesEncoded / fps) * 1e6);
-                                    const vframe = new VideoFrame(renderFrameCanvas, { timestamp: videoTimestamp, duration: Math.max(1, Math.round(1000000 / fps)) });
-                                    // Optimasi Ekstrim: Keyframe diset setiap 4 detik (bukan 1 detik) 
-                                    // Ini akan membuat file SANGAT KECIL tanpa mengurangi kejernihan gambar
-                                    let isKeyFrame = (frameIdx === 0) || (totalVideoFramesEncoded % (fps * 4) === 0);
-                                    
-                                    try { 
-                                        videoEncoder.encode(vframe, { keyFrame: isKeyFrame }); 
-                                    } catch (e) {
+                                    const videoTimestamp = Math.round((totalVideoFramesEncoded / fps) * 1e6);
+                                    const vframe = new VideoFrame(renderFrameCanvas, {
+                                        timestamp: videoTimestamp,
+                                        duration: Math.max(1, Math.round(1000000 / fps))
+                                    });
+                                    const isKeyFrame = (frameIdx === 0) || (totalVideoFramesEncoded % (fps * 4) === 0);
+                                    try {
+                                        videoEncoder.encode(vframe, { keyFrame: isKeyFrame });
+                                    } catch (error) {
                                         abortOfflineRender = true;
                                     }
                                     vframe.close();
                                     totalVideoFramesEncoded++;
                                 }
-        
+
+                                frameIdx++;
                                 while (videoEncoder.state === 'configured' && videoEncoder.encodeQueueSize >= 15) {
                                     if (abortOfflineRender) break;
-                                    await new Promise(r => setTimeout(r, 5)); 
+                                    await new Promise(resolve => setTimeout(resolve, 5));
                                 }
-        
-                                frameIdx++;
-                                let nextTime = frameIdx * interval;
-                                
-                                if (nextTime < duration && !abortOfflineRender) {
-                                    let safeSuspendTime = nextTime;
-                                    const minAdvance = 128 / targetSampleRate;
-                                    if (safeSuspendTime <= offlineCtx.currentTime + minAdvance) {
-                                        safeSuspendTime = offlineCtx.currentTime + minAdvance * 2;
-                                    }
-                                    try {
-                                        offlineCtx.suspend(safeSuspendTime).then(handleSuspend).catch(e => processFrameResolve());
-                                        offlineCtx.resume();
-                                    } catch(e) { processFrameResolve(); }
-                                } else {
-                                    processFrameResolve();
-                                }
-                            };
-        
-                            try {
-                                offlineCtx.suspend(interval).then(handleSuspend).catch(e => { console.error('OfflineAudioContext suspend awal gagal:', e); processFrameResolve(); });
-                                offlineCtx.startRendering().then(() => processFrameResolve()).catch(err => processFrameResolve());
-                            } catch(e) { processFrameResolve(); }
-        
-                            await processFramePromise;
+                            }
                         }
         
                         if (abortOfflineRender) {
@@ -6352,107 +6373,61 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                             renderFrameCtx.imageSmoothingQuality = 'high';
                         }
         
-                        const offlineCtx = new OfflineAudioContext(numChannels, Math.ceil(targetSampleRate * duration), targetSampleRate);
-                        const source = offlineCtx.createBufferSource();
-                        source.buffer = originalAudioBuffer;
-        
-                        analyser = offlineCtx.createAnalyser();
-                        analyser.fftSize = 2048;
-                            analyser.smoothingTimeConstant = 0.68;
-                        dataArray = new Uint8Array(analyser.frequencyBinCount);
-        
-                        source.connect(analyser);
-                        analyser.connect(offlineCtx.destination);
-                        source.start(0);
+                        const updateOfflineSpectrum = createAudionmixOfflineSpectrumReader(originalAudioBuffer);
         
                         const fps = renderFps;
-                        const interval = 1 / fps; 
-                        
                         forceGarbageCollection();
                         window.offlineCurrentTime = 0;
                         let frameIdx = 0;
-                        
-                        let processFrameResolve;
-                        let processFramePromise = new Promise(resolve => { processFrameResolve = resolve; });
-        
-                        const handleSuspend = async () => {
-                            if (abortOfflineRender) { processFrameResolve(); return; }
-                            
-                            let currentTime = frameIdx * interval;
+                        const frameCount = Math.ceil(duration * fps);
+
+                        // Wall-clock rendering is accelerated only. The encoded frame clock
+                        // remains CFR, so the MP4 duration and audio/video sync stay normal.
+                        while (frameIdx < frameCount && !abortOfflineRender) {
+                            const currentTime = frameIdx / fps;
                             window.offlineCurrentTime = currentTime;
-                            
-                            analyser.getByteFrequencyData(dataArray);
-        
+                            updateOfflineSpectrum(currentTime);
+
                             if (state.overlay.type === 'video' && state.overlay.element) {
                                 state.overlay.element.currentTime = window.offlineCurrentTime % state.overlay.element.duration;
                             }
-        
+
                             if (frameIdx % 30 === 0) {
                                 const progress = Math.min(100, Math.round((currentTime / duration) * 100));
                                 indicator.textContent = `RENDER VIDEO... ${progress}%`;
                                 const percent = (currentTime / duration) * 100;
-                                progressBar.style.width = `${percent}%`; progressHandle.style.left = `${percent}%`;
+                                progressBar.style.width = `${percent}%`;
+                                progressHandle.style.left = `${percent}%`;
                                 timeDisplay.textContent = `${formatTime(currentTime)} / ${formatTime(duration)}`;
-                                await new Promise(r => setTimeout(r, 0));
+                                await new Promise(resolve => setTimeout(resolve, 0));
                             }
-        
+
                             drawCanvas();
                             if (renderFrameCtx) {
                                 renderFrameCtx.clearRect(0, 0, renderWidth, renderHeight);
                                 renderFrameCtx.drawImage(canvas, 0, 0, renderWidth, renderHeight);
                             }
-                            
+
                             if (videoEncoder.state === 'configured') {
-                                const vframe = new VideoFrame(renderFrameCanvas, { timestamp: Math.round(currentTime * 1e6), duration: Math.max(1, Math.round(1000000 / fps)) });
-                                // Optimasi Ekstrim: Keyframe diset setiap 4 detik untuk kompresi file maksimal
-                                try { videoEncoder.encode(vframe, { keyFrame: (frameIdx % (fps * 4) === 0) }); } catch (e) { vframe.close(); throw e; }
+                                const vframe = new VideoFrame(renderFrameCanvas, {
+                                    timestamp: Math.round(currentTime * 1e6),
+                                    duration: Math.max(1, Math.round(1000000 / fps))
+                                });
+                                try {
+                                    videoEncoder.encode(vframe, { keyFrame: (frameIdx % (fps * 4) === 0) });
+                                } catch (error) {
+                                    vframe.close();
+                                    throw error;
+                                }
                                 vframe.close();
                             }
-        
+
+                            frameIdx++;
                             while (videoEncoder.state === 'configured' && videoEncoder.encodeQueueSize >= 15) {
                                 if (abortOfflineRender) break;
-                                await new Promise(r => setTimeout(r, 5)); 
+                                await new Promise(resolve => setTimeout(resolve, 5));
                             }
-        
-                            frameIdx++;
-                            let nextTime = frameIdx * interval;
-                            
-                            if (nextTime < duration && !abortOfflineRender) {
-                                let safeSuspendTime = nextTime;
-                                const minAdvance = 128 / targetSampleRate;
-                                if (safeSuspendTime <= offlineCtx.currentTime + minAdvance) {
-                                    safeSuspendTime = offlineCtx.currentTime + minAdvance * 2;
-                                }
-                                
-                                try {
-                                    offlineCtx.suspend(safeSuspendTime).then(handleSuspend).catch(e => {
-                                        processFrameResolve();
-                                    });
-                                    offlineCtx.resume();
-                                } catch(e) {
-                                    processFrameResolve();
-                                }
-                            } else {
-                                processFrameResolve();
-                            }
-                        };
-        
-                        try {
-                            offlineCtx.suspend(interval).then(handleSuspend).catch(e => {
-                                console.error('OfflineAudioContext suspend awal gagal:', e);
-                                processFrameResolve();
-                            });
-                            
-                            offlineCtx.startRendering().then(() => {
-                                processFrameResolve();
-                            }).catch(err => {
-                                processFrameResolve();
-                            });
-                        } catch(e) {
-                            processFrameResolve();
                         }
-        
-                        await processFramePromise;
         
                         if (abortOfflineRender) return;
                         indicator.textContent = 'FINISHING...';
