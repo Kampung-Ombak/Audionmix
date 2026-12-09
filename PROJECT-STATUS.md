@@ -110,3 +110,12 @@ CORE memiliki draft kontrak metadata handoff, tetapi belum ada provider storage 
 - Perubahan kode saat ini hanya di parent SONGNMFY Preview. Repository Audionmix, pairing SRT, playlist, PWA, renderer, service worker dan export tidak diubah.
 - Acceptance lama membuktikan file SONGNMFY dapat muncul di antrean AUDIO MIXER melalui perilaku Unduh yang lama, tetapi perilaku itu kini dihapus. Acceptance baru perlu menggunakan tombol Mastering.
 - Setelah Mastering handoff diuji dan audio berhasil dimaster/export dari AUDIO MIXER, tahap berikutnya baru menerima hasil tersebut di AUDIONMIX, memeriksa Project ID/playlist/SRT pairing, playback dan render single-track.
+
+
+## 10 DESEMBER 2026 — UPDATE ACCEPTANCE: LIBRARY MASTERING SUDAH BERHASIL HANDOFF KE AUDIO MIXER
+
+- Pemilik mengonfirmasi tombol Mastering versi baru di Library SONGNMFY berhasil mengirim audio ke AUDIO MIXER tanpa download MP3.
+- Ini menyelesaikan acceptance tombol Library → Mixer saja; belum ada file hasil mastering yang dikonfirmasi masuk ke AUDIONMIX.
+- **Belum PASS:** inbound handoff ke AUDIONMIX, Project ID/playlist/SRT pairing, playback, render single-track, output MP4, dan ZIP.
+- Langkah berikutnya berada di AUDIO MIXER: playback item yang diterima, lalu mastering/export. Setelah output siap, lanjutkan uji penerimaan di AUDIONMIX.
+- Tidak ada perubahan source, service worker, playlist, subtitle/SRT, renderer, PWA, konfigurasi, atau deployment AUDIONMIX saat mencatat update ini.
