@@ -1,9 +1,11 @@
-const CACHE_NAME = 'audionmix-pwa-v79';
+const CACHE_NAME = 'audionmix-pwa-v81';
 const APP_SHELL = [
   './',
   './index.html',
   './manifest.json',
   './sw.js',
+  './core-app-auth.js',
+  './core-app-auth.css',
   './icons/icon-192.png',
   './icons/icon-512.png'
 ];
