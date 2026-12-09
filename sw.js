@@ -1,4 +1,4 @@
-const CACHE_NAME = 'audionmix-pwa-v80';
+const CACHE_NAME = 'audionmix-pwa-v81';
 const APP_SHELL = [
   './',
   './index.html',
