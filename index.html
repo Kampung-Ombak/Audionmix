@@ -5447,7 +5447,7 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
             if (!channelData || !channelData.length || !out) return;
             const channelLength = channelData[0].length;
             const center = Math.max(0, Math.min(channelLength - 1, Math.round(time * sampleRate)));
-            const start = center - (AUDIONMIX_FFT_N >> 1);
+            const start = center - AUDIONMIX_FFT_N + 1; // Use samples ending at this exact media timestamp.
             const channelCount = channelData.length;
 
             for (let i = 0; i < AUDIONMIX_FFT_N; i++) {
