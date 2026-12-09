@@ -1,4 +1,5 @@
-const CACHE_NAME = 'audionmix-pwa-v79';
+// Bump the app-shell cache so browsers replace a previously cached AUDIONMIX interface.
+const CACHE_NAME = 'audionmix-pwa-v80';
 const APP_SHELL = [
   './',
   './index.html',
