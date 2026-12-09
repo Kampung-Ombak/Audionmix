@@ -181,3 +181,12 @@ CORE memiliki draft kontrak metadata handoff, tetapi belum ada provider storage 
 - **Manual acceptance notifikasi masih OPEN**: pemilik perlu hard-refresh parent SONGNMFY Preview, buka AUDIONMIX, tekan Start Render sekali, dan pastikan pesan folder tampil sebelum/selama render. Hasil render sudah diterima; cukup hentikan proses setelah toast terlihat bila tidak perlu output baru.
 - Pemilihan folder OS tetap tidak tersedia saat child berada dalam iframe lintas-origin Studio. File MP4 tetap masuk ke Downloads browser; Chrome “Tanyakan lokasi penyimpanan setiap file” hanya meminta folder untuk tiap unduhan.
 - Tidak ada perubahan Production, main branch, AUDIO MIXER source, CORE Worker, D1, Firebase, akun, credentials, atau shared services. PR AUDIONMIX #4 tetap open/draft.
+
+
+## ACCEPTANCE PEMILIK: NOTIFIKASI FOLDER SUDAH TERLIHAT — 10 DESEMBER 2026
+
+- Pemilik mengirim screenshot AUDIONMIX Preview yang memperlihatkan toast folder tampil jelas di bawah header: pesan menjelaskan bahwa folder tidak dapat dipilih dari Studio karena AUDIONMIX berada di iframe dan hasil render akan disimpan ke Unduhan browser.
+- **PASS manual: notifikasi folder terlihat** setelah perbaikan display/visibility/z-index, jeda paint 180 ms, dan cache PWA v83.
+- **PASS manual sebelumnya: hasil render OK** menurut konfirmasi pemilik pada pesan sebelum screenshot. Screenshot ini membuktikan toast tampil; tampilan “DEKODE AUDIO...” di tengah hanya menunjukkan status proses saat screenshot dan tidak dipakai sebagai bukti render tambahan.
+- Gabungan status untuk masalah yang sedang ditangani: notifikasi folder terlihat — PASS; hasil MP4/render — PASS menurut pemilik. Pemilih folder permanen tetap tidak didukung ketika AUDIONMIX dijalankan sebagai iframe lintas-origin; browser Downloads fallback adalah perilaku yang dijelaskan toast.
+- Tidak ada perubahan kode baru setelah source v83 dan deployment Preview [48375817743](https://github.com/Kampung-Ombak/SONGNMFY-PRODUCTION/actions/runs/48375817743). Tidak ada perubahan Production, shared services, atau mesin render.
