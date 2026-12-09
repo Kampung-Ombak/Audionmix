@@ -147,4 +147,4 @@ jobs:
       - name: Install Chromium for browser acceptance tests
         run: npx playwright install --with-deps chromium
       - name: Run real CORE child auth browser test
-        run: node --test tests/core-app-auth-browser.test.mjs
+        run: node --test tests/offline-render-frame-clock.test.mjs tests/core-app-auth-browser.test.mjs
