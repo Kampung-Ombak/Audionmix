@@ -1,7 +1,25 @@
 # AUDIONMIX — PROJECT STATUS & HANDOFF
 
 > Dokumen serah-terima untuk melanjutkan AUDIONMIX tanpa mengulang audit dari awal.
-> Terakhir diperiksa: 8 Desember 2026.
+> Terakhir diperiksa: 9 Desember 2026.
+
+## 9 DESEMBER 2026 — PERBAIKAN AUDIONMIX PREVIEW YANG MASIH MENAMPILKAN VERSI LAMA
+
+**Status terbaru ini melengkapi dan mengesampingkan catatan lama pada bagian 2, 4, dan 6 yang menyebut bahwa autentikasi/integrasi CORE belum aktif.** PR Preview #4 tetap open/draft dan branch utama belum diubah.
+
+- Gejala yang dilaporkan: saat AUDIONMIX dibuka dari menu SONGNMFY, browser masih menampilkan tampilan AUDIONMIX versi lama.
+- Audit parent shell memastikan pemetaan menu AUDIONMIX sudah menunjuk ke origin Preview terpisah yang benar: `https://songnmfy-audionmix-preview.pages.dev/`; tidak ditemukan pertukaran URL AUDIO MIXER/AUDIONMIX.
+- Audit `sw.js` pada branch Preview menemukan `CACHE_NAME = audionmix-pwa-v79` dan strategi cache-first untuk seluruh GET. App shell memuat `./` dan `./index.html`. Karena service worker lama tidak berubah sementara URL Preview tetap sama, cache browser lama berpotensi terus menyajikan HTML lama setelah deployment baru.
+- Perbaikan hanya pada `sw.js` branch `feature/songnmfy-single-login-sso-preview`: nama cache dinaikkan ke `audionmix-pwa-v80` agar worker baru memasang app shell terbaru dan menghapus cache app shell lama saat aktivasi. Scope relatif, asset list, `skipWaiting()`, `clients.claim()`, renderer, playlist, efek, timeline, subtitle/SRT, PWA, dan engine WebCodecs tetap dipertahankan.
+- Regression assertion ditambahkan pada `tests/core-app-auth-browser.test.mjs` untuk memastikan Preview tidak kembali memakai key cache v79 dan worker baru mengaktifkan app shell.
+- Source commits: `c40e294cf447796cd3fec6ab782df152b35b96d3` (cache v80) dan `76f03fe405b13782c89eb47e333ba9caf221a8c2` (regression assertion).
+- Cloudflare Pages Preview deploy diperbarui melalui parent workflow [run 48201391848](https://github.com/Kampung-Ombak/SONGNMFY-PRODUCTION/actions/runs/48201391848), job terbaru `148365742979` — **success**. Log menyatakan source revision tepat `76f03fe405b13782c89eb47e333ba9caf221a8c2`, 2 file baru diunggah, deployment selesai untuk project `songnmfy-audionmix-preview`.
+- Live Preview smoke ulang [run 48320088641](https://github.com/Kampung-Ombak/SONGNMFY-PRODUCTION/actions/runs/48320088641), job `148366826418` — **success**: SONGNMFY, AUDIO MIXER, AUDIONMIX root HTTP 200; AUDIONMIX session bridge published; app origins, CORE Worker Preview, staging D1, exact-origin CORS dan cross-app rejection lulus. Smoke ini bukan screenshot viewport dan tidak memastikan cache v80 di browser pengguna.
+- Batas verifikasi: perubahan source dan deploy Preview terbukti. Regression assertion telah ditulis tetapi tidak ada hasil child CI baru yang diklaim untuk commit tersebut. Tampilan setelah worker baru mengambil alih masih memerlukan pemeriksaan manual pemilik pada browser.
+- Tidak ada perubahan pada `main`, GitHub Pages Production, Firebase, Worker, D1, akun, credential, atau mesin aplikasi.
+- Langkah berikutnya: buka URL AUDIONMIX Preview, lakukan hard refresh sekali atau periksa melalui jendela private/incognito untuk membandingkan cache profile. Pastikan tampilan terbaru muncul, lalu lanjutkan uji media nyata; jangan mengulang SSO atau integrasi.
+
+
 > Repository: https://github.com/Kampung-Ombak/Audionmix
 > Hosting: https://kampung-ombak.github.io/Audionmix/
 
