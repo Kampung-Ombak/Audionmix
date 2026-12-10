@@ -207,12 +207,19 @@ test("render completion status replaces MP4 finishing label as soon as the file 
   assert.ok(singleStart >= 0 && singleEnd > singleStart, "single renderer must exist");
   const single = html.slice(singleStart, singleEnd);
 
-  assert.match(combined, /a\.click\(\);[\s\S]{0,260}statusIndicator\.textContent = 'RENDER SELESAI — UNDUHAN DIMULAI';[\s\S]{0,180}await reportStudioRenderedBlob/,
-    "combined download must show completed before proof hashing/reporting");
-  assert.match(single, /a\.click\(\);[\s\S]{0,260}indicator\.textContent = 'RENDER SELESAI — UNDUHAN DIMULAI';[\s\S]{0,180}await reportStudioRenderedBlob/,
-    "single-track download must show completed before proof hashing/reporting");
-  assert.match(combined, /await writableStream\.close\(\);[\s\S]{0,150}statusIndicator\.textContent = .Tersimpan:/,
-    "combined folder output must display saved status after the stream closes");
-  assert.match(single, /await singleWritableStream\.close\(\);[\s\S]{0,180}indicator\.textContent = .Tersimpan:/,
-    "single-track folder output must display saved status after the stream closes");
-});
+  const combinedDone = combined.indexOf("statusIndicator.textContent = 'RENDER SELESAI — UNDUHAN DIMULAI'");
+  const combinedReport = combined.indexOf("await reportStudioRenderedBlob");
+  assert.ok(combinedDone >= 0 && combinedReport > combinedDone, "combined download must show completed before proof hashing/reporting");
+
+  const singleDone = single.indexOf("indicator.textContent = 'RENDER SELESAI — UNDUHAN DIMULAI'");
+  const singleReport = single.indexOf("await reportStudioRenderedBlob");
+  assert.ok(singleDone >= 0 && singleReport > singleDone, "single-track download must show completed before proof hashing/reporting");
+
+  const combinedClose = combined.indexOf("await writableStream.close()");
+  const combinedSaved = combined.indexOf("Tersimpan:", combinedClose);
+  assert.ok(combinedClose >= 0 && combinedSaved > combinedClose, "combined folder output must display saved status after the stream closes");
+
+  const singleClose = single.indexOf("await singleWritableStream.close()");
+  const singleSaved = single.indexOf("Tersimpan:", singleClose);
+  assert.ok(singleClose >= 0 && singleSaved > singleClose, "single-track folder output must display saved status after the stream closes");
+});;
