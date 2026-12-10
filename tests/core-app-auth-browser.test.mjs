@@ -20,7 +20,7 @@ assert.match(authSource, /documentReady = document\.readyState !== "loading"/);
 assert.match(authSource, /document\.addEventListener\("DOMContentLoaded"/);
 const appHtml = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const serviceWorkerSource = fs.readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-assert.match(serviceWorkerSource, /audionmix-pwa-v87/, "Preview must install a new PWA app-shell cache so an older cached index.html is replaced");
+assert.match(serviceWorkerSource, /audionmix-pwa-v88/, "Preview must install a new PWA app-shell cache so an older cached index.html is replaced");
 assert.ok(appHtml.includes("targetBitrate: 5000000"), "the internal initial render bitrate must match the visible 5 Mbps control value");
 assert.ok(appHtml.includes("window.top !== window.self"), "embedded AUDIONMIX must detect the Studio iframe before requesting a folder picker");
 assert.ok(appHtml.includes("Folder tidak bisa dipilih dari Studio karena AUDIONMIX terbuka di iframe"), "embedded render fallback must explain why the folder picker is unavailable");
