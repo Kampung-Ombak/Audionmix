@@ -169,3 +169,29 @@ test("single and combined renderers share real-time, hardware-preferred H.264 se
   assert.equal(helperSource.includes('hardwareAcceleration: "prefer-software"'), false,
     "the optimized engine must not explicitly choose software encoding");
 });
+
+test("render viewport stays black and single-track MP4 finalization avoids an in-memory fast-start rewrite", () => {
+  const singleStart = html.indexOf("async function renderSingleTrack(trackIndex)");
+  const singleEnd = html.indexOf("function cleanupRecordingState()", singleStart);
+  assert.ok(singleStart >= 0 && singleEnd > singleStart, "single-track render function must exist");
+  const single = html.slice(singleStart, singleEnd);
+
+  assert.match(html, /#canvas-wrapper\.rendering-black-screen\s*\{\s*background:\s*#000\s*!important;/,
+    "the preview viewport must be pure black during rendering");
+  assert.match(html, /wrapper\.classList\.add\('rendering-black-screen'\)/,
+    "render start must activate the black preview state");
+  assert.match(html, /wrapper\.classList\.remove\('rendering-black-screen'\)/,
+    "render cleanup must restore the normal preview state");
+  assert.match(single, /new Mp4Muxer\.FileSystemWritableFileStreamTarget\(singleWritableStream\)/,
+    "single-track output should stream directly to the selected folder when supported");
+  assert.match(single, /fastStart:\s*false/,
+    "single-track rendering must avoid the extra in-memory fast-start rewrite");
+  assert.match(single, /await videoEncoder\.flush\(\)/,
+    "video encoder output must be fully flushed before MP4 finalization");
+  assert.match(single, /await audioEncoder\.flush\(\)/,
+    "audio encoder output must be fully flushed before MP4 finalization");
+  assert.match(single, /await singleWritableStream\.close\(\)/,
+    "streamed MP4 file must be closed before reporting completion");
+  assert.doesNotMatch(single, /await new Promise\(r => setTimeout\(r, (?:800|1000)\)\)/,
+    "single-track finishing must not wait on artificial 0.8/1 second delays");
+});
