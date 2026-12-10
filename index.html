@@ -37,6 +37,10 @@
         .render-control-bar .render-start:hover { background:rgba(239,68,68,.12); }
         .render-sep { width:1px; height:18px; background:var(--border-color); flex:0 0 auto; }
         #recording-indicator { pointer-events:none; }
+        #canvas-wrapper.rendering-black-screen { background:#000 !important; }
+        #canvas-wrapper.rendering-black-screen #background-drop-hint,
+        #canvas-wrapper.rendering-black-screen #viz-resize-guides,
+        #canvas-wrapper.rendering-black-screen #previewCanvas { display:none !important; }
 
         /* Playlist Character/Line/Width/Height: compact 2-column layout matching the reference */
         .playlist-slider-row {
@@ -5814,6 +5818,7 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
         
                     const indicator = document.getElementById('recording-indicator');
                     indicator.classList.remove('hidden');
+                    wrapper.classList.add('rendering-black-screen');
                     
                     let originalCanvas = canvas;
                     let originalCtx = ctx;
@@ -6105,24 +6110,26 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                         }
                         if (!hasVideoChunks) throw new Error('Tidak ada frame video yang berhasil dienkode.');
         
-                        statusIndicator.textContent = 'FINISHING...';
-                        playlistIndicator.textContent = 'Menyimpan Video Gabungan...';
-                        
-                        // Jangan abaikan error flush: muxer harus menerima seluruh paket terakhir.
+                        statusIndicator.textContent = 'FINISHING — MENYELESAIKAN VIDEO...';
+                        playlistIndicator.textContent = 'Finalisasi encoder video...';
                         await videoEncoder.flush();
+                        statusIndicator.textContent = 'FINISHING — MENYELESAIKAN AUDIO...';
+                        playlistIndicator.textContent = 'Finalisasi encoder audio...';
                         await audioEncoder.flush();
         
                         if (videoEncoder.state !== 'closed') videoEncoder.close();
                         if (audioEncoder.state !== 'closed') audioEncoder.close();
+                        statusIndicator.textContent = 'FINISHING — MENYUSUN MP4...';
+                        playlistIndicator.textContent = 'Menyusun kontainer MP4...';
                         muxer.finalize();
                         
-                        if (writableStream) {
+                        if (writableStream && !(streamTarget instanceof Mp4Muxer.FileSystemWritableFileStreamTarget)) {
                             try { await writableStream.close(); } catch(e){}
                         }
                         
                         if (streamTarget instanceof Mp4Muxer.FileSystemWritableFileStreamTarget) {
+                            await writableStream.close();
                             statusIndicator.textContent = `Tersimpan: ${downloadName}`;
-                            await new Promise(r => setTimeout(r, 800));
                             combinedProjectContexts.forEach(context => {
                                 window.SONGNMFYStudioHandoff?.recordEvent?.("render_completed", context, {
                                     outputFileName: downloadName, mimeType: "video/mp4",
@@ -6137,8 +6144,7 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                                 const a = document.createElement('a');
                                 a.style.display = 'none'; a.href = url; a.download = downloadName;
                                 document.body.appendChild(a); a.click();
-                                setTimeout(() => { window.URL.revokeObjectURL(url); document.body.removeChild(a); }, 100);
-                                await new Promise(r => setTimeout(r, 1000));
+                                setTimeout(() => { window.URL.revokeObjectURL(url); document.body.removeChild(a); }, 30000);
                                 for (const projectContext of combinedProjectContexts) {
                                     await reportStudioRenderedBlob(projectContext, "combined-playlist", downloadName, blob, "combined");
                                 }
@@ -6347,6 +6353,8 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                     const renderTrack = playlist[trackIndex];
                     const projectContext = renderTrack?.projectContext || null;
                     const renderInputFileName = renderTrack?.file?.name || "";
+                    let singleWritableStream = null;
+                    let singleOutputFileHandle = null;
                     if (projectContext) {
                         window.SONGNMFYStudioHandoff?.recordEvent?.("render_started", projectContext, {
                             fileName: renderInputFileName, renderMode: "single"
@@ -6356,6 +6364,8 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                     isOfflineRendering = true;
                     isRecording = true;
                     abortOfflineRender = false;
+        
+                    wrapper.classList.add('rendering-black-screen');
         
                     let originalCanvas = canvas;
                     let originalCtx = ctx;
@@ -6412,11 +6422,38 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                         const renderFps = state.render.fps || 24;
         
                         indicator.textContent = 'SETUP MESIN RENDER...';
+                        let singleStreamTarget = null;
+                        let singleDownloadName = renderInputFileName.replace(/\.[^/.]+$/, "") + '.mp4';
+                        if (exportDirectoryHandle) {
+                            try {
+                                let fileCounter = 1;
+                                let currentName = singleDownloadName;
+                                while (true) {
+                                    try {
+                                        await exportDirectoryHandle.getFileHandle(currentName);
+                                        currentName = singleDownloadName.replace('.mp4', ` (${fileCounter}).mp4`);
+                                        fileCounter++;
+                                    } catch (e) {
+                                        break;
+                                    }
+                                }
+                                singleDownloadName = currentName;
+                                singleOutputFileHandle = await exportDirectoryHandle.getFileHandle(singleDownloadName, { create: true });
+                                singleWritableStream = await singleOutputFileHandle.createWritable();
+                                singleStreamTarget = new Mp4Muxer.FileSystemWritableFileStreamTarget(singleWritableStream);
+                            } catch (streamSetupError) {
+                                try { await singleWritableStream?.abort?.(); } catch (_) {}
+                                singleWritableStream = null;
+                                singleStreamTarget = null;
+                            }
+                        }
+                        if (!singleStreamTarget) singleStreamTarget = new Mp4Muxer.ArrayBufferTarget();
+
                         muxer = new Mp4Muxer.Muxer({
-                            target: new Mp4Muxer.ArrayBufferTarget(),
+                            target: singleStreamTarget,
                             video: { codec: 'avc', width: renderWidth, height: renderHeight, frameRate: renderFps },
                             audio: { codec: 'aac', sampleRate: targetSampleRate, numberOfChannels: numChannels },
-                            fastStart: "in-memory"
+                            fastStart: false
                         });
         
                         videoEncoder = new VideoEncoder({
@@ -6593,64 +6630,79 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                         updateOfflineSpectrum.dispose();
         
                         if (abortOfflineRender) return;
-                        indicator.textContent = 'FINISHING...';
-                        
-                        try { await videoEncoder.flush(); } catch (flushErr) {}
-                        try { await audioEncoder.flush(); } catch (flushErr) {}
+                        indicator.textContent = 'FINISHING — MENYELESAIKAN VIDEO...';
+                        await videoEncoder.flush();
+                        indicator.textContent = 'FINISHING — MENYELESAIKAN AUDIO...';
+                        await audioEncoder.flush();
         
                         if (videoEncoder.state !== 'closed') videoEncoder.close();
                         if (audioEncoder.state !== 'closed') audioEncoder.close();
                         
+                        indicator.textContent = 'FINISHING — MENYUSUN MP4...';
                         muxer.finalize();
-                        
-                        const blob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
                         muxer = null;
-        
-                        let downloadNameBase = playlist[trackIndex].file.name.replace(/\.[^/.]+$/, "");
-                        let downloadName = downloadNameBase + '.mp4';
+
+                        let blob = null;
                         let saveSuccess = false;
-                        
-                        if (exportDirectoryHandle) {
-                            try {
-                                let fileCounter = 1;
-                                let currentName = downloadName;
-                                let fileHandle = null;
-                                
-                                while (true) {
-                                    try {
-                                        await exportDirectoryHandle.getFileHandle(currentName);
-                                        currentName = `${downloadNameBase} (${fileCounter}).mp4`;
-                                        fileCounter++;
-                                    } catch (e) {
-                                        break;
-                                    }
+
+                        if (singleWritableStream) {
+                            indicator.textContent = 'FINISHING — MENUTUP FILE...';
+                            await singleWritableStream.close();
+                            singleWritableStream = null;
+                            saveSuccess = true;
+                            indicator.textContent = `Tersimpan: ${singleOutputFileHandle?.name || renderInputFileName.replace(/\.[^/.]+$/, "") + '.mp4'}`;
+
+                            if (projectContext && singleOutputFileHandle) {
+                                try {
+                                    const savedFile = await singleOutputFileHandle.getFile();
+                                    await reportStudioRenderedBlob(projectContext, renderInputFileName, savedFile.name || (renderInputFileName.replace(/\.[^/.]+$/, "") + '.mp4'), savedFile, "single");
+                                } catch (proofError) {
+                                    window.SONGNMFYStudioHandoff?.recordEvent?.("render_completed", projectContext, {
+                                        inputFileName: renderInputFileName,
+                                        outputFileName: singleOutputFileHandle.name || "AUDIONMIX-RENDER.mp4",
+                                        mimeType: "video/mp4",
+                                        renderMode: "single",
+                                        status: "completed_proof_metadata_unavailable"
+                                    });
                                 }
-                                
-                                downloadName = currentName;
-                                fileHandle = await exportDirectoryHandle.getFileHandle(downloadName, { create: true });
-                                const writable = await fileHandle.createWritable();
-                                await writable.write(blob);
-                                await writable.close();
-                                saveSuccess = true;
-                                indicator.textContent = `Tersimpan: ${downloadName}`;
-                                await new Promise(r => setTimeout(r, 800));
-                            } catch (err) {}
-                        }
-                        
-                        if (!saveSuccess && blob && blob.size > 1024) {
-                            const url = URL.createObjectURL(blob);
-                            const a = document.createElement('a');
-                            a.style.display = 'none'; a.href = url; a.download = downloadName;
-                            document.body.appendChild(a); a.click();
-                            setTimeout(() => { window.URL.revokeObjectURL(url); document.body.removeChild(a); }, 100);
-                            await new Promise(r => setTimeout(r, 1000));
-                        }
-                        if (blob && blob.size > 1024) {
-                            await reportStudioRenderedBlob(projectContext, renderInputFileName, downloadName, blob, "single");
+                            }
+                        } else {
+                            indicator.textContent = 'FINISHING — MENYIAPKAN FILE...';
+                            blob = new Blob([singleStreamTarget.buffer], { type: 'video/mp4' });
+
+                            if (exportDirectoryHandle && blob && blob.size > 1024) {
+                                try {
+                                    let fileHandle = singleOutputFileHandle;
+                                    if (!fileHandle) {
+                                        fileHandle = await exportDirectoryHandle.getFileHandle(singleDownloadName, { create: true });
+                                    }
+                                    const writable = await fileHandle.createWritable();
+                                    await writable.write(blob);
+                                    await writable.close();
+                                    saveSuccess = true;
+                                    indicator.textContent = `Tersimpan: ${singleDownloadName}`;
+                                } catch (saveError) {}
+                            }
+
+                            if (!saveSuccess && blob && blob.size > 1024) {
+                                indicator.textContent = 'FINISHING — MENYIAPKAN UNDUHAN...';
+                                const url = URL.createObjectURL(blob);
+                                const a = document.createElement('a');
+                                a.style.display = 'none'; a.href = url; a.download = singleDownloadName;
+                                document.body.appendChild(a); a.click();
+                                setTimeout(() => { window.URL.revokeObjectURL(url); document.body.removeChild(a); }, 30000);
+                            }
+                            if (blob && blob.size > 1024) {
+                                await reportStudioRenderedBlob(projectContext, renderInputFileName, singleDownloadName, blob, "single");
+                            }
                         }
                         forceGarbageCollection();
         
                     } catch (err) {
+                        if (singleWritableStream) {
+                            try { await singleWritableStream.abort(); } catch (_) {}
+                            singleWritableStream = null;
+                        }
                         if (projectContext) {
                             window.SONGNMFYStudioHandoff?.recordEvent?.("render_failed", projectContext, {
                                 fileName: renderInputFileName,
@@ -6689,6 +6741,7 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                     btn.classList.add('btn-danger');
                     btn.classList.remove('bg-red-600', 'text-white', 'border-red-500');
                     document.getElementById('recording-indicator').classList.add('hidden');
+                    wrapper.classList.remove('rendering-black-screen');
                     
                     document.querySelectorAll('#recording-indicator [style*="animation: none"]').forEach(el => {
                         el.style.animation = '';
