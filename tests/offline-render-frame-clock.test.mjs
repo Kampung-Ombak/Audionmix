@@ -232,6 +232,10 @@ test("render status overlay is forcibly hidden after cleanup and can be shown ag
   const helperEnd = html.indexOf("function cleanupRecordingState()", helperStart);
   assert.ok(helperStart >= 0 && helperEnd > helperStart, "shared render-indicator visibility helper must exist");
   const helper = html.slice(helperStart, helperEnd) + "\nglobalThis.__setRecordingIndicatorVisible = setRecordingIndicatorVisible;";
+  const indicatorMarkup = html.match(/<div id="recording-indicator" class="([^"]*)"/);
+  assert.ok(indicatorMarkup, "render indicator markup must exist");
+  assert.equal(indicatorMarkup[1].split(/\\s+/).includes("flex"), false,
+    "the hidden render indicator must not also carry the conflicting flex display utility");
 
   const classNames = new Set(["hidden", "flex"]);
   const inlineStyles = {};
@@ -253,7 +257,7 @@ test("render status overlay is forcibly hidden after cleanup and can be shown ag
   context.__setRecordingIndicatorVisible(false);
   assert.equal(classNames.has("hidden"), true, "cleanup must restore the hidden utility");
   assert.deepEqual(inlineStyles.display, { value: "none", priority: "important" },
-    "inline !important display:none must win over the flex utility");
+    "inline !important display:none must win over any stylesheet display rule");
   assert.deepEqual(inlineStyles.visibility, { value: "hidden", priority: "important" });
   assert.equal(attributes["aria-hidden"], "true");
 
@@ -272,8 +276,8 @@ test("render status overlay is forcibly hidden after cleanup and can be shown ag
   const batchStart = html.indexOf("async function startBatchRenderProcess()");
   const combinedStart = html.indexOf("async function startCombinedRenderProcess()");
   assert.match(html.slice(batchStart, combinedStart),
-    /setRecordingIndicatorVisible\\(true\\)/, "separate rendering must explicitly show the overlay");
+    /setRecordingIndicatorVisible\(true\)/, "separate rendering must explicitly show the overlay");
   const combinedEnd = html.indexOf("async function createAudionmixAudioEncoder", combinedStart);
   assert.match(html.slice(combinedStart, combinedEnd),
-    /setRecordingIndicatorVisible\\(true\\)/, "combined rendering must explicitly show the overlay");
+    /setRecordingIndicatorVisible\(true\)/, "combined rendering must explicitly show the overlay");
 });
