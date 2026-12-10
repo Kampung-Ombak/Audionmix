@@ -6135,6 +6135,7 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                             await writableStream.close();
                             statusIndicator.textContent = `Tersimpan: ${downloadName}`;
                             playlistIndicator.textContent = 'File MP4 sudah tersimpan.';
+                            setRecordingIndicatorVisible(false);
                             combinedProjectContexts.forEach(context => {
                                 window.SONGNMFYStudioHandoff?.recordEvent?.("render_completed", context, {
                                     outputFileName: downloadName, mimeType: "video/mp4",
@@ -6151,6 +6152,7 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                                 document.body.appendChild(a); a.click();
                                 statusIndicator.textContent = 'RENDER SELESAI — UNDUHAN DIMULAI';
                                 playlistIndicator.textContent = 'File MP4 selesai dibuat. Unduhan sudah dimulai.';
+                                setRecordingIndicatorVisible(false);
                                 setTimeout(() => { window.URL.revokeObjectURL(url); document.body.removeChild(a); }, 30000);
                                 for (const projectContext of combinedProjectContexts) {
                                     await reportStudioRenderedBlob(projectContext, "combined-playlist", downloadName, blob, "combined");
@@ -6357,6 +6359,7 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
         }
 
         async function renderSingleTrack(trackIndex) {
+                    setRecordingIndicatorVisible(true);
                     const renderTrack = playlist[trackIndex];
                     const projectContext = renderTrack?.projectContext || null;
                     const renderInputFileName = renderTrack?.file?.name || "";
@@ -6660,6 +6663,7 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                             saveSuccess = true;
                             indicator.textContent = `Tersimpan: ${singleOutputFileHandle?.name || renderInputFileName.replace(/\.[^/.]+$/, "") + '.mp4'}`;
                             playlistIndicator.textContent = 'File MP4 sudah tersimpan.';
+                            setRecordingIndicatorVisible(false);
 
                             if (projectContext && singleOutputFileHandle) {
                                 try {
@@ -6703,6 +6707,9 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                                 indicator.textContent = 'RENDER SELESAI — UNDUHAN DIMULAI';
                                 playlistIndicator.textContent = 'File MP4 selesai dibuat. Unduhan sudah dimulai.';
                                 setTimeout(() => { window.URL.revokeObjectURL(url); document.body.removeChild(a); }, 30000);
+                            }
+                            if (saveSuccess || (blob && blob.size > 1024)) {
+                                setRecordingIndicatorVisible(false);
                             }
                             if (blob && blob.size > 1024) {
                                 await reportStudioRenderedBlob(projectContext, renderInputFileName, singleDownloadName, blob, "single");
@@ -6755,6 +6762,7 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                 }
 
                 function cleanupRecordingState() {
+                    setRecordingIndicatorVisible(false);
                     disposeAudionmixOfflineSpectrumReader();
                     isRecording = false;
                     isOfflineRendering = false;
@@ -6768,7 +6776,6 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                     btn.textContent = 'Start Render';
                     btn.classList.add('btn-danger');
                     btn.classList.remove('bg-red-600', 'text-white', 'border-red-500');
-                    setRecordingIndicatorVisible(false);
                     wrapper.classList.remove('rendering-black-screen');
                     
                     document.querySelectorAll('#recording-indicator [style*="animation: none"]').forEach(el => {
