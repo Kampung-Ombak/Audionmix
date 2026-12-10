@@ -253,7 +253,7 @@ test("render status overlay is forcibly hidden after cleanup and can be shown ag
   const helper = html.slice(helperStart, helperEnd) + "\nglobalThis.__setRecordingIndicatorVisible = setRecordingIndicatorVisible;";
   const indicatorMarkup = html.match(/<div id="recording-indicator" class="([^"]*)"/);
   assert.ok(indicatorMarkup, "render indicator markup must exist");
-  assert.equal(indicatorMarkup[1].split(/\\s+/).includes("flex"), false,
+  assert.equal(indicatorMarkup[1].split(/\s+/).includes("flex"), false,
     "the hidden render indicator must not also carry the conflicting flex display utility");
 
   const classNames = new Set(["hidden", "flex"]);
