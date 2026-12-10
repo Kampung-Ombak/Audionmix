@@ -215,7 +215,7 @@ test("render completion status replaces MP4 finishing label as soon as the file 
   const singleReport = single.lastIndexOf("await reportStudioRenderedBlob");
   assert.ok(singleDone >= 0 && singleReport > singleDone, "single-track download must show completed before proof hashing/reporting");
 
-  const combinedClose = combined.indexOf("await writableStream.close()");
+  const combinedClose = combined.lastIndexOf("await writableStream.close()");
   const combinedCloseStatus = combined.lastIndexOf("MP4 SELESAI — MENUTUP FILE...", combinedClose);
   const combinedSaved = combined.indexOf("Tersimpan:", combinedClose);
   assert.ok(combinedClose >= 0 && combinedCloseStatus >= 0 && combinedCloseStatus < combinedClose,
