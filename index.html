@@ -6130,6 +6130,7 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                         if (streamTarget instanceof Mp4Muxer.FileSystemWritableFileStreamTarget) {
                             await writableStream.close();
                             statusIndicator.textContent = `Tersimpan: ${downloadName}`;
+                            playlistIndicator.textContent = 'File MP4 sudah tersimpan.';
                             combinedProjectContexts.forEach(context => {
                                 window.SONGNMFYStudioHandoff?.recordEvent?.("render_completed", context, {
                                     outputFileName: downloadName, mimeType: "video/mp4",
@@ -6144,6 +6145,8 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                                 const a = document.createElement('a');
                                 a.style.display = 'none'; a.href = url; a.download = downloadName;
                                 document.body.appendChild(a); a.click();
+                                statusIndicator.textContent = 'RENDER SELESAI — UNDUHAN DIMULAI';
+                                playlistIndicator.textContent = 'File MP4 selesai dibuat. Unduhan sudah dimulai.';
                                 setTimeout(() => { window.URL.revokeObjectURL(url); document.body.removeChild(a); }, 30000);
                                 for (const projectContext of combinedProjectContexts) {
                                     await reportStudioRenderedBlob(projectContext, "combined-playlist", downloadName, blob, "combined");
@@ -6652,6 +6655,7 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                             singleWritableStream = null;
                             saveSuccess = true;
                             indicator.textContent = `Tersimpan: ${singleOutputFileHandle?.name || renderInputFileName.replace(/\.[^/.]+$/, "") + '.mp4'}`;
+                            playlistIndicator.textContent = 'File MP4 sudah tersimpan.';
 
                             if (projectContext && singleOutputFileHandle) {
                                 try {
@@ -6682,6 +6686,7 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                                     await writable.close();
                                     saveSuccess = true;
                                     indicator.textContent = `Tersimpan: ${singleDownloadName}`;
+                                    playlistIndicator.textContent = 'File MP4 sudah tersimpan.';
                                 } catch (saveError) {}
                             }
 
@@ -6691,6 +6696,8 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                                 const a = document.createElement('a');
                                 a.style.display = 'none'; a.href = url; a.download = singleDownloadName;
                                 document.body.appendChild(a); a.click();
+                                indicator.textContent = 'RENDER SELESAI — UNDUHAN DIMULAI';
+                                playlistIndicator.textContent = 'File MP4 selesai dibuat. Unduhan sudah dimulai.';
                                 setTimeout(() => { window.URL.revokeObjectURL(url); document.body.removeChild(a); }, 30000);
                             }
                             if (blob && blob.size > 1024) {
