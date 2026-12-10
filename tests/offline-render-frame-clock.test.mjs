@@ -225,4 +225,55 @@ test("render completion status replaces MP4 finishing label as soon as the file 
   const singleClose = single.indexOf("await singleWritableStream.close()");
   const singleSaved = single.indexOf("Tersimpan:", singleClose);
   assert.ok(singleClose >= 0 && singleSaved > singleClose, "single-track folder output must display saved status after the stream closes");
-});;
+});
+
+test("render status overlay is forcibly hidden after cleanup despite the Tailwind flex utility", () => {
+  const helperStart = html.indexOf("function setRecordingIndicatorVisible(visible)");
+  const helperEnd = html.indexOf("function cleanupRecordingState()", helperStart);
+  assert.ok(helperStart >= 0 && helperEnd > helperStart, "shared render-indicator visibility helper must exist");
+  const helper = html.slice(helperStart, helperEnd) + "\\nglobalThis.__setRecordingIndicatorVisible = setRecordingIndicatorVisible;";
+
+  const classNames = new Set(["hidden", "flex"]);
+  const inlineStyles = {};
+  const attributes = {};
+  const indicator = {
+    classList: {
+      add(name) { classNames.add(name); },
+      remove(name) { classNames.delete(name); },
+      contains(name) { return classNames.has(name); }
+    },
+    style: {
+      setProperty(name, value, priority) { inlineStyles[name] = { value, priority }; }
+    },
+    setAttribute(name, value) { attributes[name] = value; }
+  };
+  const context = vm.createContext({ document: { getElementById: id => id === "recording-indicator" ? indicator : null } });
+  vm.runInContext(helper, context, { timeout: 5000 });
+
+  context.__setRecordingIndicatorVisible(false);
+  assert.equal(classNames.has("hidden"), true, "cleanup must restore the hidden utility");
+  assert.deepEqual(inlineStyles.display, { value: "none", priority: "important" },
+    "inline !important display:none must win over the flex utility");
+  assert.deepEqual(inlineStyles.visibility, { value: "hidden", priority: "important" });
+  assert.equal(attributes["aria-hidden"], "true");
+
+  context.__setRecordingIndicatorVisible(true);
+  assert.equal(classNames.has("hidden"), false, "the next render must remove the hidden utility");
+  assert.deepEqual(inlineStyles.display, { value: "flex", priority: "important" },
+    "the next render must explicitly restore the overlay display");
+  assert.deepEqual(inlineStyles.visibility, { value: "visible", priority: "important" });
+  assert.equal(attributes["aria-hidden"], "false");
+
+  const cleanup = html.slice(helperEnd, html.indexOf("document.getElementById('btnRekam').addEventListener", helperEnd));
+  assert.ok(cleanup.indexOf("setRecordingIndicatorVisible(false)") >= 0 &&
+    cleanup.indexOf("setRecordingIndicatorVisible(false)") < cleanup.indexOf("disposeAudionmixOfflineSpectrumReader()"),
+    "cleanup must hide the overlay before any other cleanup operation can fail");
+
+  const batchStart = html.indexOf("async function startBatchRenderProcess()");
+  const combinedStart = html.indexOf("async function startCombinedRenderProcess()");
+  assert.match(html.slice(batchStart, combinedStart),
+    /setRecordingIndicatorVisible\\(true\\)/, "separate rendering must explicitly show the overlay");
+  const combinedEnd = html.indexOf("async function createAudionmixAudioEncoder", combinedStart);
+  assert.match(html.slice(combinedStart, combinedEnd),
+    /setRecordingIndicatorVisible\\(true\\)/, "combined rendering must explicitly show the overlay");
+});
