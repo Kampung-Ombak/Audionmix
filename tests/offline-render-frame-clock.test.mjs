@@ -231,9 +231,9 @@ test("render completion status replaces MP4 finishing label as soon as the file 
     "combined folder output must hide the finishing overlay as soon as the file stream closes");
   const combinedDownload = combined.indexOf("statusIndicator.textContent = 'RENDER SELESAI — UNDUHAN DIMULAI'");
   const combinedDownloadHide = combined.indexOf("setRecordingIndicatorVisible(false)", combinedDownload);
-  const combinedReport = combined.indexOf("await reportStudioRenderedBlob", combinedDownload);
+  const combinedDownloadReport = combined.indexOf("await reportStudioRenderedBlob", combinedDownload);
   assert.ok(combinedDownload >= 0 && combinedDownloadHide > combinedDownload &&
-    (combinedReport < 0 || combinedDownloadHide < combinedReport),
+    (combinedDownloadReport < 0 || combinedDownloadHide < combinedDownloadReport),
     "combined download must hide the overlay before proof reporting");
 
   const singleStreamHide = single.indexOf("setRecordingIndicatorVisible(false)", singleClose);
