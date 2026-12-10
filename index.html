@@ -6453,6 +6453,7 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                             target: singleStreamTarget,
                             video: { codec: 'avc', width: renderWidth, height: renderHeight, frameRate: renderFps },
                             audio: { codec: 'aac', sampleRate: targetSampleRate, numberOfChannels: numChannels },
+                            // Put MP4 metadata at the tail to avoid a full in-memory fast-start rewrite.
                             fastStart: false
                         });
         
