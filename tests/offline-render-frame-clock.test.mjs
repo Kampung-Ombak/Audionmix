@@ -240,9 +240,9 @@ test("render completion status replaces MP4 finishing label as soon as the file 
   const singleStreamReport = single.indexOf("await reportStudioRenderedBlob", singleClose);
   assert.ok(singleStreamHide > singleClose && singleStreamHide < singleStreamReport,
     "single-track streamed output must hide the overlay after close and before proof reporting");
-  const singleReport = single.lastIndexOf("await reportStudioRenderedBlob");
-  const singleHideBeforeReport = single.lastIndexOf("setRecordingIndicatorVisible(false)", singleReport);
-  assert.ok(singleHideBeforeReport >= 0 && singleHideBeforeReport < singleReport,
+  const singleProofReport = single.lastIndexOf("await reportStudioRenderedBlob");
+  const singleHideBeforeReport = single.lastIndexOf("setRecordingIndicatorVisible(false)", singleProofReport);
+  assert.ok(singleHideBeforeReport >= 0 && singleHideBeforeReport < singleProofReport,
     "single-track file output must hide the overlay before proof hashing/reporting");
 });
 
