@@ -4,6 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AUDIONMIX</title>
+    <script>document.documentElement.classList.add("core-app-auth-loading");</script>
+    <style id="core-app-auth-lock">html.core-app-auth-loading body > *:not(#core-app-auth-root),html.core-app-auth-locked body > *:not(#core-app-auth-root){visibility:hidden!important;pointer-events:none!important}</style>
+    <link rel="stylesheet" href="./core-app-auth.css">
     
     <!-- PWA Meta Tags -->
     <link rel="manifest" href="./manifest.json">
@@ -34,6 +37,12 @@
         .render-control-bar .render-start:hover { background:rgba(239,68,68,.12); }
         .render-sep { width:1px; height:18px; background:var(--border-color); flex:0 0 auto; }
         #recording-indicator { pointer-events:none; }
+        /* Force the completed render overlay off even though its markup also carries Tailwind's flex utility. */
+        #recording-indicator.hidden { display:none !important; }
+        #canvas-wrapper.rendering-black-screen { background:#000 !important; }
+        #canvas-wrapper.rendering-black-screen #background-drop-hint,
+        #canvas-wrapper.rendering-black-screen #viz-resize-guides,
+        #canvas-wrapper.rendering-black-screen #previewCanvas { display:none !important; }
 
         /* Playlist Character/Line/Width/Height: compact 2-column layout matching the reference */
         .playlist-slider-row {
@@ -394,9 +403,16 @@
         
         #notification-modal {
             position: fixed;
-            top: 20px;
+            display: block;
+            visibility: visible;
+            top: 82px;
             left: 50%;
             transform: translateX(-50%);
+            max-width: min(680px, calc(100% - 24px));
+            box-sizing: border-box;
+            overflow-wrap: anywhere;
+            text-align: center;
+            line-height: 1.35;
             background: #facc15;
             color: #0f1115;
             padding: 10px 20px;
@@ -407,7 +423,7 @@
             opacity: 0;
             pointer-events: none;
             transition: opacity 0.3s;
-            z-index: 1000;
+            z-index: 2147483647;
         }
 
         .playlist-panel {
@@ -3036,6 +3052,39 @@ body[data-theme] .workspace input[type="range"]::-moz-range-progress { backgroun
 </style>
 </head>
 <body data-theme="dark-neon">
+    <script>
+      (() => {
+        // Embedded modules receive the Firebase ID token from SONGNMFY and do not
+        // need a second Firebase SDK. Standalone mode loads Firebase on demand.
+        if (window.parent !== window) return;
+        const loadFirebaseScript = (src) => new Promise((resolve, reject) => {
+          const script = document.createElement("script");
+          script.src = src;
+          script.onload = resolve;
+          script.onerror = () => reject(new Error("FIREBASE_SDK_LOAD_FAILED"));
+          document.head.appendChild(script);
+        });
+        window.SONGNMFYFirebaseReady = loadFirebaseScript("https://www.gstatic.com/firebasejs/13.4.0/firebase-app-compat.js")
+          .then(() => loadFirebaseScript("https://www.gstatic.com/firebasejs/13.4.0/firebase-auth-compat.js"));
+      })();
+    </script>
+    <script>
+      window.SONGNMFY_CORE_APP_AUTH = Object.freeze({
+        appId: "audionmix",
+        workerUrl: "https://songnmfy-core-auth-preview-songnmfy-backend.ocak-fn22.workers.dev",
+        expectedOrigin: "https://songnmfy-audionmix-preview.pages.dev",
+        firebase: Object.freeze({
+          apiKey: "AIzaSyAHqoVoEd5L5tEtbnTi7IrIiD5EUPLDi14",
+          authDomain: "songnmfy-production.firebaseapp.com",
+          projectId: "songnmfy-production",
+          storageBucket: "songnmfy-production.firebasestorage.app",
+          messagingSenderId: "224314159970",
+          appId: "1:224314159970:web:744ae0eda2def7b39a723b"
+        })
+      });
+    </script>
+    <script src="./core-app-auth.js"></script>
+
 
     <button id="pwa-install-button" type="button" aria-label="Install AUDIONMIX">
         <i class="fa-solid fa-download"></i><span>INSTALL</span>
@@ -3606,7 +3655,7 @@ body[data-theme] .workspace input[type="range"]::-moz-range-progress { backgroun
 
         <div class="main-content">
             <div class="preview-container" id="canvas-wrapper">
-                <div id="recording-indicator" class="hidden absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-[#070a12]/95 backdrop-blur-md text-white px-7 py-5 rounded-xl z-50 shadow-2xl border border-cyan-500/30 flex flex-col gap-2 items-center min-w-[300px]">
+                <div id="recording-indicator" class="hidden absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-[#070a12]/95 backdrop-blur-md text-white px-7 py-5 rounded-xl z-50 shadow-2xl border border-cyan-500/30 flex-col gap-2 items-center min-w-[300px]">
                     <div class="relative flex items-center justify-center w-10 h-10 mb-1">
                         <div class="absolute w-full h-full border-4 border-slate-700 border-t-cyan-400 rounded-full animate-spin"></div>
                         <i class="fa-solid fa-compact-disc text-cyan-300 animate-pulse text-sm"></i>
@@ -3905,7 +3954,7 @@ body[data-theme] .workspace input[type="range"]::-moz-range-progress { backgroun
             textFx: { enabled: false, customText: '', font: "'Brush Hand New', sans-serif", size: 40, color: '#ffffff', opacity: 1, colorMode: 'auto', argbSpeed: 15, effect: 'none', lyricEffect: 'normal', lyricEffects: ['normal'], lyricEffectColor: '#00ff66', bold: true, italic: false, threeLineGap: 0.78, strokeWidth: 5, strokeColor: '#000000', intensity: 50, anim: 'none', offsetX: 0, offsetY: 0, align: 'center', animSpeed: 50 },
             timeFx: { enabled: false, format: 'duration', font: 'Roboto, Arial, sans-serif', size: 30, color: '#ffffff', opacity: 1.0, offsetX: 0, offsetY: 0 },
             playlistFx: { enabled: false, font: 'Roboto, Arial, sans-serif', numberModel: 'normal', numberColor: '#ef4444', numberPosition: 'front', size: 24, spacing: 1.5, letterSpacing: 0, color: '#ffffff', activeColor: '#facc15', offsetX: 0, offsetY: 0, blinkIntensity: 50, blinkMode: 'normal', scaleWidth: 1.0, scaleHeight: 1.0, bold: true, italic: false, transform: 'none', align: 'left', effect: 'normal', fxIntensity: 0.5, icon: 'none', iconColor: '#ef4444', maskEnabled: false, maskDirection: 'left_right', maskOpacity: 0.7, maskColor: '#000000', maskPrecision: 1.0, strokeWidth: 5, strokeColor: '#000000' },
-            render: { bitrateMode: 'variable', targetBitrate: 16000000, method: 'gabung', resolution: 1440, fps: 30 },
+            render: { bitrateMode: 'variable', targetBitrate: 5000000, method: 'gabung', resolution: 1440, fps: 30 },
         };
 
         let bboxes = { viz: null, overlay: null, text: null, time: null, playlist: null };
@@ -3958,7 +4007,9 @@ body[data-theme] .workspace input[type="range"]::-moz-range-progress { backgroun
         let isRenderingPlaylist = false;
         let renderQueueIndex = 0;
         let isRecording = false;
+        let renderStartPending = false;
         let abortOfflineRender = false;
+        let activeOfflineSpectrumReader = null;
         let exportDirectoryHandle = null;
         let muxer = null;
         let videoEncoder = null;
@@ -3999,9 +4050,24 @@ body[data-theme] .workspace input[type="range"]::-moz-range-progress { backgroun
 
         function showNotification(msg) {
             const notif = document.getElementById('notification-modal');
+            if (!notif) return;
             notif.textContent = msg;
-            notif.style.opacity = '1';
-            setTimeout(() => { notif.style.opacity = '0'; }, 3000);
+            notif.setAttribute('role', 'status');
+            notif.setAttribute('aria-live', 'polite');
+            notif.style.setProperty('position', 'fixed', 'important');
+            notif.style.setProperty('display', 'block', 'important');
+            notif.style.setProperty('visibility', 'visible', 'important');
+            notif.style.setProperty('z-index', '2147483647', 'important');
+            notif.style.setProperty('top', '82px', 'important');
+            notif.style.setProperty('left', '50%', 'important');
+            notif.style.setProperty('transform', 'translateX(-50%)', 'important');
+            notif.style.setProperty('opacity', '1', 'important');
+            notif.style.setProperty('pointer-events', 'none', 'important');
+            if (notif._hideTimer) clearTimeout(notif._hideTimer);
+            const displayMs = String(msg).length > 100 ? 10000 : 6000;
+            notif._hideTimer = setTimeout(() => {
+                notif.style.setProperty('opacity', '0', 'important');
+            }, displayMs);
         }
 
         function bindButtonGroup(groupId, category, key) {
@@ -4950,8 +5016,17 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
         document.getElementById('audioInput').addEventListener('change', async (e) => {
             const files = Array.from(e.target.files);
             if (files.length === 0) return;
+            const projectContext = window.SONGNMFYStudioHandoff?.getCurrentImportContext?.() || null;
             const newTracks = await pairAudioAndSrtFiles(files);
-            newTracks.forEach(track => playlist.push(track));
+            newTracks.forEach(track => {
+                track.projectContext = projectContext;
+                playlist.push(track);
+                if (projectContext) {
+                    window.SONGNMFYStudioHandoff?.recordEvent?.("queue_added", projectContext, {
+                        fileName: track.file.name, mimeType: track.file.type, byteSize: track.file.size
+                    });
+                }
+            });
             if (currentTrackIndex === -1 && playlist.length > 0) loadTrack(0); else renderPlaylist();
             e.target.value = '';
         });
@@ -5358,69 +5433,300 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
             }
             return segments;
         }
-        // FFT 256-point dipakai agar penggambaran frame dapat berjalan > realtime.
-        const AUDIONMIX_FFT_N = 256;
-        const AUDIONMIX_FFT_HALF = 128;
+        // 1024-point FFT halves render-time analysis work; the existing 1024-bin visualizer input is interpolated.
+        // Render-time analysis reads the decoded PCM directly; it does not wait for an
+        // OfflineAudioContext suspend/resume cycle for every frame.
+        const AUDIONMIX_FFT_N = 1024;
+        const AUDIONMIX_FFT_HALF = 512;
+        const AUDIONMIX_FFT_OUTPUT_BINS = 1024;
         const audionmixFFTRe = new Float32Array(AUDIONMIX_FFT_N);
         const audionmixFFTIm = new Float32Array(AUDIONMIX_FFT_N);
         const audionmixFFTHann = new Float32Array(AUDIONMIX_FFT_N);
         const audionmixFFTBitRev = new Uint16Array(AUDIONMIX_FFT_N);
         const audionmixFFTSmooth = new Float32Array(AUDIONMIX_FFT_HALF);
         let audionmixFFTReady = false;
+
         function prepareAudionmixFFT() {
             if (audionmixFFTReady) return;
+            const bitCount = Math.round(Math.log2(AUDIONMIX_FFT_N));
             for (let i = 0; i < AUDIONMIX_FFT_N; i++) {
-                audionmixFFTHann[i] = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (AUDIONMIX_FFT_N - 1)));
-                let x = i, r = 0;
-                for (let b = 0; b < 8; b++) { r = (r << 1) | (x & 1); x >>= 1; }
-                audionmixFFTBitRev[i] = r;
+                const phase = (2 * Math.PI * i) / (AUDIONMIX_FFT_N - 1);
+                // Blackman window closely follows the Web Audio AnalyserNode spectrum window.
+                audionmixFFTHann[i] = 0.42 - 0.5 * Math.cos(phase) + 0.08 * Math.cos(2 * phase);
+                let x = i, reversed = 0;
+                for (let bit = 0; bit < bitCount; bit++) {
+                    reversed = (reversed << 1) | (x & 1);
+                    x >>= 1;
+                }
+                audionmixFFTBitRev[i] = reversed;
             }
             audionmixFFTReady = true;
         }
+
         function fillAudionmixOfflineSpectrum(channelData, sampleRate, time, out) {
             prepareAudionmixFFT();
-            const center = Math.max(0, Math.min(channelData[0].length - 1, Math.round(time * sampleRate)));
-            const start = center - (AUDIONMIX_FFT_N >> 1);
-            const chCount = channelData.length;
+            if (!channelData || !channelData.length || !out) return;
+            const channelLength = channelData[0].length;
+            const center = Math.max(0, Math.min(channelLength - 1, Math.round(time * sampleRate)));
+            const start = center - AUDIONMIX_FFT_N + 1; // Use samples ending at this exact media timestamp.
+            const channelCount = channelData.length;
+
             for (let i = 0; i < AUDIONMIX_FFT_N; i++) {
-                const src = Math.max(0, Math.min(channelData[0].length - 1, start + i));
+                const sourceIndex = Math.max(0, Math.min(channelLength - 1, start + i));
                 let sample = 0;
-                for (let c = 0; c < chCount; c++) sample += channelData[c][src] || 0;
-                sample /= chCount;
+                for (let channel = 0; channel < channelCount; channel++) {
+                    sample += channelData[channel][sourceIndex] || 0;
+                }
+                sample /= channelCount;
                 audionmixFFTRe[i] = sample * audionmixFFTHann[i];
                 audionmixFFTIm[i] = 0;
             }
+
             for (let i = 0; i < AUDIONMIX_FFT_N; i++) {
                 const j = audionmixFFTBitRev[i];
                 if (j > i) {
-                    let t = audionmixFFTRe[i]; audionmixFFTRe[i] = audionmixFFTRe[j]; audionmixFFTRe[j] = t;
+                    const real = audionmixFFTRe[i];
+                    audionmixFFTRe[i] = audionmixFFTRe[j];
+                    audionmixFFTRe[j] = real;
                 }
             }
-            for (let len = 2; len <= AUDIONMIX_FFT_N; len <<= 1) {
-                const half = len >> 1;
-                const ang = -2 * Math.PI / len;
-                const wR = Math.cos(ang), wI = Math.sin(ang);
-                for (let i = 0; i < AUDIONMIX_FFT_N; i += len) {
-                    let curR = 1, curI = 0;
+
+            for (let length = 2; length <= AUDIONMIX_FFT_N; length <<= 1) {
+                const half = length >> 1;
+                const angle = -2 * Math.PI / length;
+                const stepR = Math.cos(angle), stepI = Math.sin(angle);
+                for (let block = 0; block < AUDIONMIX_FFT_N; block += length) {
+                    let weightR = 1, weightI = 0;
                     for (let j = 0; j < half; j++) {
-                        const a = i + j, b = a + half;
-                        const br = audionmixFFTRe[b] * curR - audionmixFFTIm[b] * curI;
-                        const bi = audionmixFFTRe[b] * curI + audionmixFFTIm[b] * curR;
+                        const a = block + j, b = a + half;
+                        const br = audionmixFFTRe[b] * weightR - audionmixFFTIm[b] * weightI;
+                        const bi = audionmixFFTRe[b] * weightI + audionmixFFTIm[b] * weightR;
                         const ar = audionmixFFTRe[a], ai = audionmixFFTIm[a];
-                        audionmixFFTRe[a] = ar + br; audionmixFFTIm[a] = ai + bi;
-                        audionmixFFTRe[b] = ar - br; audionmixFFTIm[b] = ai - bi;
-                        const nR = curR * wR - curI * wI;
-                        curI = curR * wI + curI * wR; curR = nR;
+                        audionmixFFTRe[a] = ar + br;
+                        audionmixFFTIm[a] = ai + bi;
+                        audionmixFFTRe[b] = ar - br;
+                        audionmixFFTIm[b] = ai - bi;
+                        const nextR = weightR * stepR - weightI * stepI;
+                        weightI = weightR * stepI + weightI * stepR;
+                        weightR = nextR;
                     }
                 }
             }
-            for (let i = 0; i < AUDIONMIX_FFT_HALF; i++) {
-                const mag = Math.sqrt(audionmixFFTRe[i] * audionmixFFTRe[i] + audionmixFFTIm[i] * audionmixFFTIm[i]) / (AUDIONMIX_FFT_N >> 1);
-                const db = 20 * Math.log10(Math.max(1e-7, mag));
+
+            const bins = Math.min(AUDIONMIX_FFT_HALF, out.length);
+            for (let i = 0; i < bins; i++) {
+                const magnitude = Math.sqrt(
+                    audionmixFFTRe[i] * audionmixFFTRe[i] +
+                    audionmixFFTIm[i] * audionmixFFTIm[i]
+                ) / (AUDIONMIX_FFT_N * 0.42);
+                const db = 20 * Math.log10(Math.max(1e-7, magnitude));
                 const raw = Math.max(0, Math.min(255, ((db + 100) / 70) * 255));
-                audionmixFFTSmooth[i] = audionmixFFTSmooth[i] * 0.80 + raw * 0.20;
-                out[i] = audionmixFFTSmooth[i] | 0;
+                // Preserve the live analyser's smoothingTimeConstant of 0.68.
+                audionmixFFTSmooth[i] = audionmixFFTSmooth[i] * 0.68 + raw * 0.32;
             }
+
+            // Keep the visualizer's existing 1024-value input while using half as many
+            // FFT bins. Interpolation preserves its layout; it does not invent detail.
+            const outputLength = out.length;
+            for (let i = 0; i < outputLength; i++) {
+                const position = outputLength > 1 ? i * (bins - 1) / (outputLength - 1) : 0;
+                const lower = Math.floor(position);
+                const upper = Math.min(bins - 1, lower + 1);
+                const fraction = position - lower;
+                out[i] = Math.round(
+                    audionmixFFTSmooth[lower] * (1 - fraction) +
+                    audionmixFFTSmooth[upper] * fraction
+                );
+            }
+        }
+
+        function disposeAudionmixOfflineSpectrumReader() {
+            if (activeOfflineSpectrumReader) {
+                try { activeOfflineSpectrumReader.dispose(); } catch (_) {}
+                activeOfflineSpectrumReader = null;
+            }
+        }
+
+        function createAudionmixOfflineSpectrumReader(audioBuffer) {
+            disposeAudionmixOfflineSpectrumReader();
+            const channelData = Array.from(
+                { length: audioBuffer.numberOfChannels },
+                (_, index) => audioBuffer.getChannelData(index)
+            );
+            dataArray = new Uint8Array(AUDIONMIX_FFT_OUTPUT_BINS);
+            audionmixFFTSmooth.fill(0);
+            analyser = {
+                getByteFrequencyData(target) {
+                    if (target && target !== dataArray) target.set(dataArray.subarray(0, target.length));
+                }
+            };
+
+            let worker = null;
+            let workerFailed = false;
+            let nextRequestId = 1;
+            const pending = new Map();
+            try {
+                if (typeof Worker === "function") {
+                    worker = new Worker(new URL("./render-spectrum-worker.js", document.baseURI), {
+                        name: "AUDIONMIX render spectrum"
+                    });
+                }
+            } catch (error) {
+                console.warn("[AUDIONMIX] Spectrum worker unavailable; using local fallback.", error);
+            }
+
+            if (worker) {
+                worker.onmessage = (event) => {
+                    const message = event.data || {};
+                    const task = pending.get(message.id);
+                    if (!task) return;
+                    pending.delete(message.id);
+                    if (message.error) task.reject(new Error(message.error));
+                    else task.resolve(new Uint8Array(message.spectra));
+                };
+                worker.onerror = (event) => {
+                    workerFailed = true;
+                    const error = new Error(event.message || "SPECTRUM_WORKER_FAILED");
+                    pending.forEach(task => task.reject(error));
+                    pending.clear();
+                    try { worker.terminate(); } catch (_) {}
+                    worker = null;
+                };
+            }
+
+            function renderBatchLocally(startFrame, fps, frameCount) {
+                const result = new Uint8Array(frameCount * AUDIONMIX_FFT_OUTPUT_BINS);
+                for (let frame = 0; frame < frameCount; frame++) {
+                    fillAudionmixOfflineSpectrum(channelData, audioBuffer.sampleRate, (startFrame + frame) / fps, dataArray);
+                    result.set(dataArray, frame * AUDIONMIX_FFT_OUTPUT_BINS);
+                }
+                return result;
+            }
+
+            const reader = async function (startFrame, fps, frameCount) {
+                if (!worker || workerFailed) return renderBatchLocally(startFrame, fps, frameCount);
+                const sampleRate = audioBuffer.sampleRate;
+                const firstCenter = Math.max(0, Math.min(audioBuffer.length - 1, Math.round(startFrame / fps * sampleRate)));
+                const lastCenter = Math.max(0, Math.min(audioBuffer.length - 1, Math.round((startFrame + frameCount - 1) / fps * sampleRate)));
+                const sourceStartSample = Math.max(0, firstCenter - AUDIONMIX_FFT_N + 1);
+                const sourceEndSample = Math.min(audioBuffer.length, lastCenter + 1);
+                const blocks = channelData.map(channel => channel.slice(sourceStartSample, sourceEndSample));
+                const id = nextRequestId++;
+
+                try {
+                    return await new Promise((resolve, reject) => {
+                        pending.set(id, { resolve, reject });
+                        try {
+                            worker.postMessage({
+                                id, startFrame, fps, frameCount, sampleRate,
+                                totalSamples: audioBuffer.length,
+                                sourceStartSample,
+                                channels: blocks
+                            }, blocks.map(block => block.buffer));
+                        } catch (error) {
+                            pending.delete(id);
+                            reject(error);
+                        }
+                    });
+                } catch (error) {
+                    console.warn("[AUDIONMIX] Spectrum worker batch failed; using local fallback.", error);
+                    workerFailed = true;
+                    try { worker?.terminate(); } catch (_) {}
+                    worker = null;
+                    return renderBatchLocally(startFrame, fps, frameCount);
+                }
+            };
+
+            reader.dispose = () => {
+                try { worker?.terminate(); } catch (_) {}
+                worker = null;
+                pending.forEach(task => task.reject(new Error("SPECTRUM_WORKER_DISPOSED")));
+                pending.clear();
+                if (activeOfflineSpectrumReader === reader) activeOfflineSpectrumReader = null;
+            };
+            activeOfflineSpectrumReader = reader;
+            return reader;
+        }
+
+        async function configureAudionmixVideoEncoder(encoder, options) {
+            const probeStartedAt = performance.now();
+            const width = options.width;
+            const height = options.height;
+            const fps = options.fps;
+            const bitrate = Math.max(2500000, Number(options.bitrate) || 8000000);
+            const base = { width, height, bitrate, framerate: fps, latencyMode: "realtime" };
+            if (options.bitrateMode) base.bitrateMode = options.bitrateMode;
+
+            const profiles = width >= 2560
+                ? ["avc1.4D4032", "avc1.42E032", "avc1.640032", "avc1.4D4033", "avc1.42E033", "avc1.640033", "avc1.4D4034", "avc1.42E034", "avc1.640034"]
+                : (width >= 1920
+                    ? ["avc1.4D4028", "avc1.42E028", "avc1.640028", "avc1.4D402A", "avc1.42E02A", "avc1.64002A"]
+                    : ["avc1.4D401F", "avc1.42E01F", "avc1.64001F", "avc1.4D4028", "avc1.42E028"]);
+
+            const hardwareCandidates = profiles.map(codec => ({
+                ...base, codec, hardwareAcceleration: "prefer-hardware"
+            }));
+            const candidates = [...hardwareCandidates];
+            for (const candidate of hardwareCandidates) {
+                const withoutBitrateMode = { ...candidate };
+                delete withoutBitrateMode.bitrateMode;
+                candidates.push(withoutBitrateMode);
+            }
+            // Browser-default remains a compatibility fallback. Never request software explicitly.
+            for (const codec of profiles) {
+                candidates.push({ ...base, codec });
+                const withoutBitrateMode = { ...base, codec };
+                delete withoutBitrateMode.bitrateMode;
+                candidates.push(withoutBitrateMode);
+            }
+
+            let lastError = null;
+            for (const candidate of candidates) {
+                try {
+                    const support = await VideoEncoder.isConfigSupported(candidate);
+                    if (!support?.supported) continue;
+                    const configured = { ...candidate, ...(support.config || {}) };
+                    try {
+                        // Configure the first supported hardware-preferred profile immediately.
+                        // Do not serially query every profile before allowing render to start.
+                        encoder.configure(configured);
+                    } catch (configureError) {
+                        lastError = configureError;
+                        continue;
+                    }
+
+                    let efficiency = null;
+                    if (navigator.mediaCapabilities && typeof navigator.mediaCapabilities.encodingInfo === "function") {
+                        try {
+                            efficiency = await navigator.mediaCapabilities.encodingInfo({
+                                type: "record",
+                                video: {
+                                    contentType: 'video/mp4; codecs="' + candidate.codec + '"',
+                                    width, height, bitrate, framerate: fps
+                                }
+                            });
+                        } catch (_) {}
+                    }
+                    const choice = {
+                        config: configured,
+                        powerEfficient: efficiency?.supported === true && efficiency?.powerEfficient === true,
+                        smooth: efficiency?.supported === true && efficiency?.smooth === true,
+                        encoderPath: candidate.hardwareAcceleration === "prefer-hardware"
+                            ? "hardware-preferred"
+                            : "browser-default",
+                        probeDurationMs: Math.round(performance.now() - probeStartedAt)
+                    };
+                    console.info("[AUDIONMIX] H.264 encoder configured:", choice);
+                    return choice;
+                } catch (probeError) {
+                    lastError = probeError;
+                }
+            }
+
+            throw new Error(
+                "Browser/GPU tidak menemukan encoder H.264 yang cocok untuk " + width + "x" + height +
+                " pada " + fps + " FPS. " + (lastError?.message || "Coba gunakan Chrome/Edge terbaru.")
+            );
         }
 
         function forceGarbageCollection() {
@@ -5462,8 +5768,7 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                     btn.classList.remove('btn-danger');
                     btn.classList.add('bg-red-600', 'text-white', 'border-red-500');
                     
-                    const indicator = document.getElementById('recording-indicator');
-                    indicator.classList.remove('hidden');
+                    setRecordingIndicatorVisible(true);
         
                     while (renderQueueIndex < playlist.length && !abortOfflineRender && isRenderingPlaylist) {
                         await renderSingleTrack(renderQueueIndex);
@@ -5478,6 +5783,15 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                 }
 
         async function startCombinedRenderProcess() {
+                    const combinedProjectContexts = Array.from(new Map(
+                        playlist.map(track => track?.projectContext).filter(Boolean)
+                            .map(context => [context.projectId, context])
+                    ).values());
+                    combinedProjectContexts.forEach(context => {
+                        window.SONGNMFYStudioHandoff?.recordEvent?.("render_started", context, {
+                            renderMode: "combined", queueCount: playlist.length
+                        });
+                    });
                     isRenderingPlaylist = true;
                     abortOfflineRender = false;
         
@@ -5488,8 +5802,8 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                     btn.classList.remove('btn-danger');
                     btn.classList.add('bg-red-600', 'text-white', 'border-red-500');
         
-                    const indicator = document.getElementById('recording-indicator');
-                    indicator.classList.remove('hidden');
+                    setRecordingIndicatorVisible(true);
+                    wrapper.classList.add('rendering-black-screen');
                     
                     let originalCanvas = canvas;
                     let originalCtx = ctx;
@@ -5577,55 +5891,16 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                             }
                         });
         
-                        // Probe beberapa profil H.264 dan mode akselerasi.
-                        // Jangan mengunci render pada hardware encoder: sebagian GPU/browser
-                        // hanya mendukung profil tertentu atau justru lebih stabil dengan software.
-                        const baseVideoConfig = {
+                        const encoderSelection = await configureAudionmixVideoEncoder(videoEncoder, {
                             width: renderWidth,
                             height: renderHeight,
-                            bitrate: Math.max(2500000, Number(state.render.targetBitrate) || 8000000),
-                            framerate: renderFps
-                        };
-                        if (state.render.bitrateMode) baseVideoConfig.bitrateMode = state.render.bitrateMode;
-                        const videoCandidates = [];
-                        const codecProfiles = renderWidth >= 2560
-                            ? ['avc1.4D4032', 'avc1.42E032', 'avc1.640032', 'avc1.4D4033', 'avc1.42E033', 'avc1.640033', 'avc1.4D4034', 'avc1.42E034', 'avc1.640034']
-                            : (renderWidth >= 1920
-                                ? ['avc1.4D4028', 'avc1.42E028', 'avc1.640028', 'avc1.4D402A', 'avc1.42E02A', 'avc1.64002A']
-                                : ['avc1.4D401F', 'avc1.42E01F', 'avc1.64001F', 'avc1.4D4028', 'avc1.42E028']);
-                        for (const codec of codecProfiles) {
-                            videoCandidates.push({ ...baseVideoConfig, codec, hardwareAcceleration: 'prefer-hardware' });
-                            videoCandidates.push({ ...baseVideoConfig, codec });
-                            videoCandidates.push({ ...baseVideoConfig, codec, hardwareAcceleration: 'prefer-software' });
-                        }
-                        // Beberapa implementasi WebCodecs menolak bitrateMode meski codec didukung.
-                        const candidatesWithoutBitrateMode = videoCandidates.map(c => {
-                            const copy = { ...c };
-                            delete copy.bitrateMode;
-                            return copy;
+                            fps: renderFps,
+                            bitrate: state.render.targetBitrate,
+                            bitrateMode: state.render.bitrateMode
                         });
-                        videoCandidates.push(...candidatesWithoutBitrateMode);
-
-                        let selectedVideoConfig = null;
-                        let lastVideoConfigError = null;
-                        for (const candidate of videoCandidates) {
-                            try {
-                                const support = await VideoEncoder.isConfigSupported(candidate);
-                                if (support && support.supported) {
-                                    try {
-                                        videoEncoder.configure(support.config || candidate);
-                                        selectedVideoConfig = support.config || candidate;
-                                        break;
-                                    } catch (configureError) {
-                                        lastVideoConfigError = configureError;
-                                    }
-                                }
-                            } catch (probeError) {
-                                lastVideoConfigError = probeError;
-                            }
-                        }
-                        if (!selectedVideoConfig) {
-                            throw new Error('Browser/GPU tidak menemukan konfigurasi H.264 yang cocok untuk ' + renderWidth + 'x' + renderHeight + ' pada ' + renderFps + ' FPS. ' + (lastVideoConfigError?.message || 'Coba gunakan Chrome/Edge terbaru atau pilih 1080p.'));
+                        console.info("[AUDIONMIX] Combined render encoder:", encoderSelection);
+                        if (!encoderSelection.powerEfficient) {
+                            statusIndicator.textContent = "ENCODER H.264 DIPILIH — efisiensi GPU belum terkonfirmasi";
                         }
         
                         audioEncoder = await createAudionmixAudioEncoder({
@@ -5748,97 +6023,71 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
         
                             statusIndicator.textContent = 'RENDER VIDEO... 0%';
                             
-                            const offlineCtx = new OfflineAudioContext(trackChannels, Math.ceil(targetSampleRate * duration), targetSampleRate);
-                            const source = offlineCtx.createBufferSource();
-                            source.buffer = originalAudioBuffer;
-                            analyser = offlineCtx.createAnalyser();
-                            analyser.fftSize = 2048;
-                            analyser.smoothingTimeConstant = 0.68;
-                            dataArray = new Uint8Array(analyser.frequencyBinCount);
-                            source.connect(analyser);
-                            analyser.connect(offlineCtx.destination);
-                            source.start(0);
+                            const updateOfflineSpectrum = createAudionmixOfflineSpectrumReader(originalAudioBuffer);
+                            let spectrumBatch = null;
+                            let spectrumBatchStart = -1;
         
                             const fps = renderFps;
-                            const interval = 1 / fps; 
                             forceGarbageCollection();
                             let frameIdx = 0;
-        
-                            let processFrameResolve;
-                            let processFramePromise = new Promise(resolve => { processFrameResolve = resolve; });
-        
-                            const handleSuspend = async () => {
-                                if (abortOfflineRender) { processFrameResolve(); return; }
-                                
-                                let currentTimeInTrack = frameIdx * interval;
-                                window.offlineCurrentTime = currentTimeInTrack; 
-                                
-                                analyser.getByteFrequencyData(dataArray);
-        
+                            const frameCount = Math.ceil(duration * fps);
+
+                            // Render frames as fast as the device can draw/encode them, while
+                            // preserving the exact 30-FPS (or selected FPS) media timeline.
+                            while (frameIdx < frameCount && !abortOfflineRender) {
+                                const currentTimeInTrack = frameIdx / fps;
+                                window.offlineCurrentTime = currentTimeInTrack;
+                                if (!spectrumBatch || frameIdx >= spectrumBatchStart + spectrumBatch.length / AUDIONMIX_FFT_OUTPUT_BINS) {
+                                    spectrumBatchStart = frameIdx;
+                                    const batchFrames = Math.min(30, frameCount - frameIdx);
+                                    spectrumBatch = await updateOfflineSpectrum(frameIdx, fps, batchFrames);
+                                }
+                                const spectrumOffset = (frameIdx - spectrumBatchStart) * AUDIONMIX_FFT_OUTPUT_BINS;
+                                dataArray.set(spectrumBatch.subarray(spectrumOffset, spectrumOffset + AUDIONMIX_FFT_OUTPUT_BINS));
+
                                 if (state.overlay.type === 'video' && state.overlay.element) {
                                     state.overlay.element.currentTime = window.offlineCurrentTime % state.overlay.element.duration;
                                 }
-        
+
                                 if (frameIdx % 30 === 0) {
                                     const progress = Math.min(100, Math.round((currentTimeInTrack / duration) * 100));
                                     statusIndicator.textContent = `RENDER VIDEO... ${progress}%`;
                                     const percent = (currentTimeInTrack / duration) * 100;
-                                    progressBar.style.width = `${percent}%`; progressHandle.style.left = `${percent}%`;
+                                    progressBar.style.width = `${percent}%`;
+                                    progressHandle.style.left = `${percent}%`;
                                     timeDisplay.textContent = `${formatTime(currentTimeInTrack)} / ${formatTime(duration)}`;
-                                    await new Promise(r => setTimeout(r, 0));
+                                    await new Promise(resolve => setTimeout(resolve, 0));
                                 }
-        
+
                                 drawCanvas();
                                 if (renderFrameCtx) {
                                     renderFrameCtx.clearRect(0, 0, renderWidth, renderHeight);
                                     renderFrameCtx.drawImage(canvas, 0, 0, renderWidth, renderHeight);
                                 }
-                                
+
                                 if (videoEncoder.state === 'configured') {
-                                    let videoTimestamp = Math.round((totalVideoFramesEncoded / fps) * 1e6);
-                                    const vframe = new VideoFrame(renderFrameCanvas, { timestamp: videoTimestamp, duration: Math.max(1, Math.round(1000000 / fps)) });
-                                    // Optimasi Ekstrim: Keyframe diset setiap 4 detik (bukan 1 detik) 
-                                    // Ini akan membuat file SANGAT KECIL tanpa mengurangi kejernihan gambar
-                                    let isKeyFrame = (frameIdx === 0) || (totalVideoFramesEncoded % (fps * 4) === 0);
-                                    
-                                    try { 
-                                        videoEncoder.encode(vframe, { keyFrame: isKeyFrame }); 
-                                    } catch (e) {
+                                    const videoTimestamp = Math.round((totalVideoFramesEncoded / fps) * 1e6);
+                                    const vframe = new VideoFrame(renderFrameCanvas, {
+                                        timestamp: videoTimestamp,
+                                        duration: Math.max(1, Math.round(1000000 / fps))
+                                    });
+                                    const isKeyFrame = (frameIdx === 0) || (totalVideoFramesEncoded % (fps * 4) === 0);
+                                    try {
+                                        videoEncoder.encode(vframe, { keyFrame: isKeyFrame });
+                                    } catch (error) {
                                         abortOfflineRender = true;
                                     }
                                     vframe.close();
                                     totalVideoFramesEncoded++;
                                 }
-        
+
+                                frameIdx++;
                                 while (videoEncoder.state === 'configured' && videoEncoder.encodeQueueSize >= 15) {
                                     if (abortOfflineRender) break;
-                                    await new Promise(r => setTimeout(r, 5)); 
+                                    await new Promise(resolve => setTimeout(resolve, 5));
                                 }
-        
-                                frameIdx++;
-                                let nextTime = frameIdx * interval;
-                                
-                                if (nextTime < duration && !abortOfflineRender) {
-                                    let safeSuspendTime = nextTime;
-                                    const minAdvance = 128 / targetSampleRate;
-                                    if (safeSuspendTime <= offlineCtx.currentTime + minAdvance) {
-                                        safeSuspendTime = offlineCtx.currentTime + minAdvance * 2;
-                                    }
-                                    try {
-                                        offlineCtx.suspend(safeSuspendTime).then(handleSuspend).catch(e => processFrameResolve());
-                                        offlineCtx.resume();
-                                    } catch(e) { processFrameResolve(); }
-                                } else {
-                                    processFrameResolve();
-                                }
-                            };
-        
-                            try {
-                                offlineCtx.suspend(interval).then(handleSuspend).catch(e => { console.error('OfflineAudioContext suspend awal gagal:', e); processFrameResolve(); });
-                                offlineCtx.startRendering().then(() => processFrameResolve()).catch(err => processFrameResolve());
-                            } catch(e) { processFrameResolve(); }
-        
-                            await processFramePromise;
+                            }
+                            updateOfflineSpectrum.dispose();
                         }
         
                         if (abortOfflineRender) {
@@ -5846,24 +6095,40 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                         }
                         if (!hasVideoChunks) throw new Error('Tidak ada frame video yang berhasil dienkode.');
         
-                        statusIndicator.textContent = 'FINISHING...';
-                        playlistIndicator.textContent = 'Menyimpan Video Gabungan...';
-                        
-                        // Jangan abaikan error flush: muxer harus menerima seluruh paket terakhir.
+                        statusIndicator.textContent = 'FINISHING — MENYELESAIKAN VIDEO...';
+                        playlistIndicator.textContent = 'Finalisasi encoder video...';
                         await videoEncoder.flush();
+                        statusIndicator.textContent = 'FINISHING — MENYELESAIKAN AUDIO...';
+                        playlistIndicator.textContent = 'Finalisasi encoder audio...';
                         await audioEncoder.flush();
         
                         if (videoEncoder.state !== 'closed') videoEncoder.close();
                         if (audioEncoder.state !== 'closed') audioEncoder.close();
+                        statusIndicator.textContent = 'FINISHING — MENYUSUN MP4...';
+                        playlistIndicator.textContent = 'Menyusun kontainer MP4...';
                         muxer.finalize();
-                        
-                        if (writableStream) {
+                        restoreAudionmixPreviewAfterEncoding(originalCanvas, originalCtx);
+
+                        if (writableStream && !(streamTarget instanceof Mp4Muxer.FileSystemWritableFileStreamTarget)) {
                             try { await writableStream.close(); } catch(e){}
                         }
                         
                         if (streamTarget instanceof Mp4Muxer.FileSystemWritableFileStreamTarget) {
+                            // MP4 container is finalized; do not leave the old muxing label
+                            // on screen while the File System stream completes its close.
+                            statusIndicator.textContent = 'MP4 SELESAI — MENUTUP FILE...';
+                            playlistIndicator.textContent = 'MP4 selesai disusun. Menyelesaikan penyimpanan ke folder...';
+                            await writableStream.close();
                             statusIndicator.textContent = `Tersimpan: ${downloadName}`;
-                            await new Promise(r => setTimeout(r, 800));
+                            playlistIndicator.textContent = 'File MP4 sudah tersimpan.';
+                            setRecordingIndicatorVisible(false);
+                            combinedProjectContexts.forEach(context => {
+                                window.SONGNMFYStudioHandoff?.recordEvent?.("render_completed", context, {
+                                    outputFileName: downloadName, mimeType: "video/mp4",
+                                    renderMode: "combined", queueCount: playlist.length,
+                                    status: "completed_streamed_to_user_directory"
+                                });
+                            });
                         } else {
                             const blob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
                             if (blob && blob.size > 1024) {
@@ -5871,8 +6136,13 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                                 const a = document.createElement('a');
                                 a.style.display = 'none'; a.href = url; a.download = downloadName;
                                 document.body.appendChild(a); a.click();
-                                setTimeout(() => { window.URL.revokeObjectURL(url); document.body.removeChild(a); }, 100);
-                                await new Promise(r => setTimeout(r, 1000));
+                                statusIndicator.textContent = 'RENDER SELESAI — UNDUHAN DIMULAI';
+                                playlistIndicator.textContent = 'File MP4 selesai dibuat. Unduhan sudah dimulai.';
+                                setRecordingIndicatorVisible(false);
+                                setTimeout(() => { window.URL.revokeObjectURL(url); document.body.removeChild(a); }, 30000);
+                                for (const projectContext of combinedProjectContexts) {
+                                    await reportStudioRenderedBlob(projectContext, "combined-playlist", downloadName, blob, "combined");
+                                }
                             }
                         }
         
@@ -5881,6 +6151,12 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                         showNotification("Video gabungan berhasil dirender!");
         
                     } catch (err) {
+                        combinedProjectContexts.forEach(context => {
+                            window.SONGNMFYStudioHandoff?.recordEvent?.("render_failed", context, {
+                                renderMode: "combined",
+                                errorCode: String(err?.name || "COMBINED_RENDER_ERROR").slice(0, 80)
+                            });
+                        });
                         statusIndicator.textContent = 'GAGAL RENDER';
                         playlistIndicator.textContent = `Error: ${err.message || 'Kesalahan tidak diketahui'}`;
                         showNotification(`Gagal merender gabungan: ${err.message || 'Kesalahan tidak diketahui'}`);
@@ -6031,11 +6307,61 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
             }
         }
 
+        async function reportStudioRenderedBlob(projectContext, inputFileName, outputFileName, blob, renderMode) {
+            if (!projectContext || !(blob instanceof Blob)) return;
+            const details = {
+                inputFileName: String(inputFileName || "").slice(0, 250),
+                outputFileName: String(outputFileName || "").slice(0, 250),
+                mimeType: String(blob.type || "video/mp4"),
+                byteSize: blob.size,
+                renderMode: String(renderMode || "single")
+            };
+            // Keep large video buffers off low-memory PCs. Larger files still receive
+            // a completion event with output filename, MIME type, and byte size.
+            if (blob.size > 0 && blob.size <= 25 * 1024 * 1024 && window.crypto?.subtle) {
+                try {
+                    const digest = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
+                    details.sha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+                } catch (_) {
+                    details.status = "completed_hash_unavailable";
+                }
+            } else if (blob.size > 25 * 1024 * 1024) {
+                details.status = "completed_hash_skipped_over_25mb";
+            }
+            if (renderMode === "single" && blob.size > 0 && blob.size <= 25 * 1024 * 1024) {
+                try {
+                    const artifactName = String(outputFileName || "AUDIONMIX-RENDER.mp4").replace(/[^a-z0-9._ -]/gi, "_").slice(0, 240);
+                    const artifactFile = new File([blob], artifactName.toLowerCase().endsWith(".mp4") ? artifactName : artifactName + ".mp4", {
+                        type: blob.type || "video/mp4"
+                    });
+                    details.status = window.SONGNMFYStudioHandoff?.sendArtifact?.(artifactFile, projectContext, "rendered-video")
+                        ? "completed_and_proof_attachment_sent"
+                        : "completed_proof_attachment_unavailable";
+                } catch (_) {
+                    details.status = "completed_proof_attachment_failed";
+                }
+            }
+            window.SONGNMFYStudioHandoff?.recordEvent?.("render_completed", projectContext, details);
+        }
+
         async function renderSingleTrack(trackIndex) {
+                    setRecordingIndicatorVisible(true);
+                    const renderTrack = playlist[trackIndex];
+                    const projectContext = renderTrack?.projectContext || null;
+                    const renderInputFileName = renderTrack?.file?.name || "";
+                    let singleWritableStream = null;
+                    let singleOutputFileHandle = null;
+                    if (projectContext) {
+                        window.SONGNMFYStudioHandoff?.recordEvent?.("render_started", projectContext, {
+                            fileName: renderInputFileName, renderMode: "single"
+                        });
+                    }
                     await waitForCanvasFonts();
                     isOfflineRendering = true;
                     isRecording = true;
                     abortOfflineRender = false;
+        
+                    wrapper.classList.add('rendering-black-screen');
         
                     let originalCanvas = canvas;
                     let originalCtx = ctx;
@@ -6092,11 +6418,39 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                         const renderFps = state.render.fps || 24;
         
                         indicator.textContent = 'SETUP MESIN RENDER...';
+                        let singleStreamTarget = null;
+                        let singleDownloadName = renderInputFileName.replace(/\.[^/.]+$/, "") + '.mp4';
+                        if (exportDirectoryHandle) {
+                            try {
+                                let fileCounter = 1;
+                                let currentName = singleDownloadName;
+                                while (true) {
+                                    try {
+                                        await exportDirectoryHandle.getFileHandle(currentName);
+                                        currentName = singleDownloadName.replace('.mp4', ` (${fileCounter}).mp4`);
+                                        fileCounter++;
+                                    } catch (e) {
+                                        break;
+                                    }
+                                }
+                                singleDownloadName = currentName;
+                                singleOutputFileHandle = await exportDirectoryHandle.getFileHandle(singleDownloadName, { create: true });
+                                singleWritableStream = await singleOutputFileHandle.createWritable();
+                                singleStreamTarget = new Mp4Muxer.FileSystemWritableFileStreamTarget(singleWritableStream);
+                            } catch (streamSetupError) {
+                                try { await singleWritableStream?.abort?.(); } catch (_) {}
+                                singleWritableStream = null;
+                                singleStreamTarget = null;
+                            }
+                        }
+                        if (!singleStreamTarget) singleStreamTarget = new Mp4Muxer.ArrayBufferTarget();
+
                         muxer = new Mp4Muxer.Muxer({
-                            target: new Mp4Muxer.ArrayBufferTarget(),
+                            target: singleStreamTarget,
                             video: { codec: 'avc', width: renderWidth, height: renderHeight, frameRate: renderFps },
                             audio: { codec: 'aac', sampleRate: targetSampleRate, numberOfChannels: numChannels },
-                            fastStart: "in-memory"
+                            // Put MP4 metadata at the tail to avoid a full in-memory fast-start rewrite.
+                            fastStart: false
                         });
         
                         videoEncoder = new VideoEncoder({
@@ -6110,47 +6464,17 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                             }
                         });
                         
-                        // --- CEK DUKUNGAN CERDAS (PROBING) UNTUK 1080p ---
-                        let videoConfig = {
-                            codec: 'avc1.64002A', // High Profile Level 4.2 (Ideal & Mendukung 1080p 60fps)
-                            width: renderWidth, 
+                        const encoderSelection = await configureAudionmixVideoEncoder(videoEncoder, {
+                            width: renderWidth,
                             height: renderHeight,
+                            fps: renderFps,
                             bitrate: state.render.targetBitrate,
-                            framerate: renderFps,
-                            bitrateMode: state.render.bitrateMode,
-                            hardwareAcceleration: 'prefer-hardware', // Paksa hardware encoding
-                            latencyMode: 'realtime' // Mesin render baru: utamakan kecepatan encoding
-                        };
-        
-                        // MESIN RENDER BARU: gunakan hardware encoding saja.
-                        // Fallback software dihapus karena dapat membuat render sangat lambat.
-                        const videoCandidates = renderWidth >= 2560
-                            ? [
-                                { ...videoConfig, codec: 'avc1.4D4032' },
-                                { ...videoConfig, codec: 'avc1.42E032' },
-                                { ...videoConfig, codec: 'avc1.640032' },
-                                { ...videoConfig, codec: 'avc1.4D4033' },
-                                { ...videoConfig, codec: 'avc1.42E033' },
-                                { ...videoConfig, codec: 'avc1.640033' }
-                            ]
-                            : [
-                                { ...videoConfig, codec: 'avc1.4D402A' },
-                                { ...videoConfig, codec: 'avc1.42E02A' },
-                                { ...videoConfig, codec: 'avc1.64002A' }
-                            ];
-                        let selectedVideoConfig = null;
-                        for (const candidate of videoCandidates) {
-                            if (candidate.bitrateMode === undefined) delete candidate.bitrateMode;
-                            try {
-                                const support = await window.VideoEncoder.isConfigSupported(candidate);
-                                if (support.supported) { selectedVideoConfig = candidate; break; }
-                            } catch (_) {}
+                            bitrateMode: state.render.bitrateMode
+                        });
+                        console.info("[AUDIONMIX] Single-track render encoder:", encoderSelection);
+                        if (!encoderSelection.powerEfficient) {
+                            indicator.textContent = "ENCODER H.264 DIPILIH — efisiensi GPU belum terkonfirmasi";
                         }
-                        if (!selectedVideoConfig) {
-                            throw new Error('Browser tidak mendukung encoding video H.264 pada resolusi/FPS yang dipilih.');
-                        }
-                        videoConfig = selectedVideoConfig;
-                        videoEncoder.configure(videoConfig);
         
                         audioEncoder = await createAudionmixAudioEncoder({
                             sampleRate: targetSampleRate,
@@ -6237,164 +6561,160 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                             renderFrameCtx.imageSmoothingQuality = 'high';
                         }
         
-                        const offlineCtx = new OfflineAudioContext(numChannels, Math.ceil(targetSampleRate * duration), targetSampleRate);
-                        const source = offlineCtx.createBufferSource();
-                        source.buffer = originalAudioBuffer;
-        
-                        analyser = offlineCtx.createAnalyser();
-                        analyser.fftSize = 2048;
-                            analyser.smoothingTimeConstant = 0.68;
-                        dataArray = new Uint8Array(analyser.frequencyBinCount);
-        
-                        source.connect(analyser);
-                        analyser.connect(offlineCtx.destination);
-                        source.start(0);
+                        const updateOfflineSpectrum = createAudionmixOfflineSpectrumReader(originalAudioBuffer);
+                        let spectrumBatch = null;
+                        let spectrumBatchStart = -1;
         
                         const fps = renderFps;
-                        const interval = 1 / fps; 
-                        
                         forceGarbageCollection();
                         window.offlineCurrentTime = 0;
                         let frameIdx = 0;
-                        
-                        let processFrameResolve;
-                        let processFramePromise = new Promise(resolve => { processFrameResolve = resolve; });
-        
-                        const handleSuspend = async () => {
-                            if (abortOfflineRender) { processFrameResolve(); return; }
-                            
-                            let currentTime = frameIdx * interval;
+                        const frameCount = Math.ceil(duration * fps);
+
+                        // Wall-clock rendering is accelerated only. The encoded frame clock
+                        // remains CFR, so the MP4 duration and audio/video sync stay normal.
+                        while (frameIdx < frameCount && !abortOfflineRender) {
+                            const currentTime = frameIdx / fps;
                             window.offlineCurrentTime = currentTime;
-                            
-                            analyser.getByteFrequencyData(dataArray);
-        
+                            if (!spectrumBatch || frameIdx >= spectrumBatchStart + spectrumBatch.length / AUDIONMIX_FFT_OUTPUT_BINS) {
+                                spectrumBatchStart = frameIdx;
+                                const batchFrames = Math.min(30, frameCount - frameIdx);
+                                spectrumBatch = await updateOfflineSpectrum(frameIdx, fps, batchFrames);
+                            }
+                            const spectrumOffset = (frameIdx - spectrumBatchStart) * AUDIONMIX_FFT_OUTPUT_BINS;
+                            dataArray.set(spectrumBatch.subarray(spectrumOffset, spectrumOffset + AUDIONMIX_FFT_OUTPUT_BINS));
+
                             if (state.overlay.type === 'video' && state.overlay.element) {
                                 state.overlay.element.currentTime = window.offlineCurrentTime % state.overlay.element.duration;
                             }
-        
+
                             if (frameIdx % 30 === 0) {
                                 const progress = Math.min(100, Math.round((currentTime / duration) * 100));
                                 indicator.textContent = `RENDER VIDEO... ${progress}%`;
                                 const percent = (currentTime / duration) * 100;
-                                progressBar.style.width = `${percent}%`; progressHandle.style.left = `${percent}%`;
+                                progressBar.style.width = `${percent}%`;
+                                progressHandle.style.left = `${percent}%`;
                                 timeDisplay.textContent = `${formatTime(currentTime)} / ${formatTime(duration)}`;
-                                await new Promise(r => setTimeout(r, 0));
+                                await new Promise(resolve => setTimeout(resolve, 0));
                             }
-        
+
                             drawCanvas();
                             if (renderFrameCtx) {
                                 renderFrameCtx.clearRect(0, 0, renderWidth, renderHeight);
                                 renderFrameCtx.drawImage(canvas, 0, 0, renderWidth, renderHeight);
                             }
-                            
+
                             if (videoEncoder.state === 'configured') {
-                                const vframe = new VideoFrame(renderFrameCanvas, { timestamp: Math.round(currentTime * 1e6), duration: Math.max(1, Math.round(1000000 / fps)) });
-                                // Optimasi Ekstrim: Keyframe diset setiap 4 detik untuk kompresi file maksimal
-                                try { videoEncoder.encode(vframe, { keyFrame: (frameIdx % (fps * 4) === 0) }); } catch (e) { vframe.close(); throw e; }
+                                const vframe = new VideoFrame(renderFrameCanvas, {
+                                    timestamp: Math.round(currentTime * 1e6),
+                                    duration: Math.max(1, Math.round(1000000 / fps))
+                                });
+                                try {
+                                    videoEncoder.encode(vframe, { keyFrame: (frameIdx % (fps * 4) === 0) });
+                                } catch (error) {
+                                    vframe.close();
+                                    throw error;
+                                }
                                 vframe.close();
                             }
-        
+
+                            frameIdx++;
                             while (videoEncoder.state === 'configured' && videoEncoder.encodeQueueSize >= 15) {
                                 if (abortOfflineRender) break;
-                                await new Promise(r => setTimeout(r, 5)); 
+                                await new Promise(resolve => setTimeout(resolve, 5));
                             }
-        
-                            frameIdx++;
-                            let nextTime = frameIdx * interval;
-                            
-                            if (nextTime < duration && !abortOfflineRender) {
-                                let safeSuspendTime = nextTime;
-                                const minAdvance = 128 / targetSampleRate;
-                                if (safeSuspendTime <= offlineCtx.currentTime + minAdvance) {
-                                    safeSuspendTime = offlineCtx.currentTime + minAdvance * 2;
-                                }
-                                
-                                try {
-                                    offlineCtx.suspend(safeSuspendTime).then(handleSuspend).catch(e => {
-                                        processFrameResolve();
-                                    });
-                                    offlineCtx.resume();
-                                } catch(e) {
-                                    processFrameResolve();
-                                }
-                            } else {
-                                processFrameResolve();
-                            }
-                        };
-        
-                        try {
-                            offlineCtx.suspend(interval).then(handleSuspend).catch(e => {
-                                console.error('OfflineAudioContext suspend awal gagal:', e);
-                                processFrameResolve();
-                            });
-                            
-                            offlineCtx.startRendering().then(() => {
-                                processFrameResolve();
-                            }).catch(err => {
-                                processFrameResolve();
-                            });
-                        } catch(e) {
-                            processFrameResolve();
                         }
-        
-                        await processFramePromise;
+                        updateOfflineSpectrum.dispose();
         
                         if (abortOfflineRender) return;
-                        indicator.textContent = 'FINISHING...';
-                        
-                        try { await videoEncoder.flush(); } catch (flushErr) {}
-                        try { await audioEncoder.flush(); } catch (flushErr) {}
+                        indicator.textContent = 'FINISHING — MENYELESAIKAN VIDEO...';
+                        await videoEncoder.flush();
+                        indicator.textContent = 'FINISHING — MENYELESAIKAN AUDIO...';
+                        await audioEncoder.flush();
         
                         if (videoEncoder.state !== 'closed') videoEncoder.close();
                         if (audioEncoder.state !== 'closed') audioEncoder.close();
                         
+                        indicator.textContent = 'FINISHING — MENYUSUN MP4...';
                         muxer.finalize();
-                        
-                        const blob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
+                        restoreAudionmixPreviewAfterEncoding(originalCanvas, originalCtx);
                         muxer = null;
-        
-                        let downloadNameBase = playlist[trackIndex].file.name.replace(/\.[^/.]+$/, "");
-                        let downloadName = downloadNameBase + '.mp4';
+
+                        let blob = null;
                         let saveSuccess = false;
-                        
-                        if (exportDirectoryHandle) {
-                            try {
-                                let fileCounter = 1;
-                                let currentName = downloadName;
-                                let fileHandle = null;
-                                
-                                while (true) {
-                                    try {
-                                        await exportDirectoryHandle.getFileHandle(currentName);
-                                        currentName = `${downloadNameBase} (${fileCounter}).mp4`;
-                                        fileCounter++;
-                                    } catch (e) {
-                                        break;
-                                    }
+
+                        if (singleWritableStream) {
+                            indicator.textContent = 'FINISHING — MENUTUP FILE...';
+                            await singleWritableStream.close();
+                            singleWritableStream = null;
+                            saveSuccess = true;
+                            indicator.textContent = `Tersimpan: ${singleOutputFileHandle?.name || renderInputFileName.replace(/\.[^/.]+$/, "") + '.mp4'}`;
+                            playlistIndicator.textContent = 'File MP4 sudah tersimpan.';
+                            setRecordingIndicatorVisible(false);
+
+                            if (projectContext && singleOutputFileHandle) {
+                                try {
+                                    const savedFile = await singleOutputFileHandle.getFile();
+                                    await reportStudioRenderedBlob(projectContext, renderInputFileName, savedFile.name || (renderInputFileName.replace(/\.[^/.]+$/, "") + '.mp4'), savedFile, "single");
+                                } catch (proofError) {
+                                    window.SONGNMFYStudioHandoff?.recordEvent?.("render_completed", projectContext, {
+                                        inputFileName: renderInputFileName,
+                                        outputFileName: singleOutputFileHandle.name || "AUDIONMIX-RENDER.mp4",
+                                        mimeType: "video/mp4",
+                                        renderMode: "single",
+                                        status: "completed_proof_metadata_unavailable"
+                                    });
                                 }
-                                
-                                downloadName = currentName;
-                                fileHandle = await exportDirectoryHandle.getFileHandle(downloadName, { create: true });
-                                const writable = await fileHandle.createWritable();
-                                await writable.write(blob);
-                                await writable.close();
-                                saveSuccess = true;
-                                indicator.textContent = `Tersimpan: ${downloadName}`;
-                                await new Promise(r => setTimeout(r, 800));
-                            } catch (err) {}
-                        }
-                        
-                        if (!saveSuccess && blob && blob.size > 1024) {
-                            const url = URL.createObjectURL(blob);
-                            const a = document.createElement('a');
-                            a.style.display = 'none'; a.href = url; a.download = downloadName;
-                            document.body.appendChild(a); a.click();
-                            setTimeout(() => { window.URL.revokeObjectURL(url); document.body.removeChild(a); }, 100);
-                            await new Promise(r => setTimeout(r, 1000));
+                            }
+                        } else {
+                            indicator.textContent = 'FINISHING — MENYIAPKAN FILE...';
+                            blob = new Blob([singleStreamTarget.buffer], { type: 'video/mp4' });
+
+                            if (exportDirectoryHandle && blob && blob.size > 1024) {
+                                try {
+                                    let fileHandle = singleOutputFileHandle;
+                                    if (!fileHandle) {
+                                        fileHandle = await exportDirectoryHandle.getFileHandle(singleDownloadName, { create: true });
+                                    }
+                                    const writable = await fileHandle.createWritable();
+                                    await writable.write(blob);
+                                    await writable.close();
+                                    saveSuccess = true;
+                                    indicator.textContent = `Tersimpan: ${singleDownloadName}`;
+                                    playlistIndicator.textContent = 'File MP4 sudah tersimpan.';
+                                } catch (saveError) {}
+                            }
+
+                            if (!saveSuccess && blob && blob.size > 1024) {
+                                indicator.textContent = 'FINISHING — MENYIAPKAN UNDUHAN...';
+                                const url = URL.createObjectURL(blob);
+                                const a = document.createElement('a');
+                                a.style.display = 'none'; a.href = url; a.download = singleDownloadName;
+                                document.body.appendChild(a); a.click();
+                                indicator.textContent = 'RENDER SELESAI — UNDUHAN DIMULAI';
+                                playlistIndicator.textContent = 'File MP4 selesai dibuat. Unduhan sudah dimulai.';
+                                setTimeout(() => { window.URL.revokeObjectURL(url); document.body.removeChild(a); }, 30000);
+                            }
+                            if (saveSuccess || (blob && blob.size > 1024)) {
+                                setRecordingIndicatorVisible(false);
+                            }
+                            if (blob && blob.size > 1024) {
+                                await reportStudioRenderedBlob(projectContext, renderInputFileName, singleDownloadName, blob, "single");
+                            }
                         }
                         forceGarbageCollection();
         
                     } catch (err) {
+                        if (singleWritableStream) {
+                            try { await singleWritableStream.abort(); } catch (_) {}
+                            singleWritableStream = null;
+                        }
+                        if (projectContext) {
+                            window.SONGNMFYStudioHandoff?.recordEvent?.("render_failed", projectContext, {
+                                fileName: renderInputFileName,
+                                errorCode: String(err?.name || (err?.message === "Render dibatalkan pengguna" ? "RENDER_CANCELLED" : "RENDER_ERROR")).slice(0, 80)
+                            });
+                        }
                         if (err.message !== "Render dibatalkan pengguna") {
                             indicator.textContent = 'GAGAL RENDER';
                             playlistIndicator.textContent = `Error: ${err.message}`;
@@ -6412,7 +6732,43 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                     }
                 }
 
-        function cleanupRecordingState() {
+        function setRecordingIndicatorVisible(visible) {
+                    const indicator = document.getElementById('recording-indicator');
+                    if (!indicator) return;
+                    if (visible) {
+                        indicator.classList.remove('hidden');
+                        indicator.style.setProperty('display', 'flex', 'important');
+                        indicator.style.setProperty('visibility', 'visible', 'important');
+                        indicator.setAttribute('aria-hidden', 'false');
+                    } else {
+                        indicator.classList.add('hidden');
+                        indicator.style.setProperty('display', 'none', 'important');
+                        indicator.style.setProperty('visibility', 'hidden', 'important');
+                        indicator.setAttribute('aria-hidden', 'true');
+                    }
+                }
+
+function restoreAudionmixPreviewAfterEncoding(previewCanvas, previewContext) {
+                    // Encoding and MP4 muxing are complete. Restore the live preview before
+                    // awaiting File System Access stream.close(), which can take extra time.
+                    if (previewCanvas) {
+                        canvas = previewCanvas;
+                        if (previewContext) ctx = previewContext;
+                        if (previewCanvas.style) previewCanvas.style.display = 'block';
+                    }
+                    wrapper.classList.remove('rendering-black-screen');
+                    isOfflineRendering = false;
+                    isRecording = false;
+                    if (realtimeAnalyser) {
+                        analyser = realtimeAnalyser;
+                        dataArray = new Uint8Array(realtimeAnalyser.frequencyBinCount);
+                    }
+                    setRecordingIndicatorVisible(false);
+                }
+
+                                function cleanupRecordingState() {
+                    setRecordingIndicatorVisible(false);
+                    disposeAudionmixOfflineSpectrumReader();
                     isRecording = false;
                     isOfflineRendering = false;
                     window.renderFullDurationBase = 0;
@@ -6425,7 +6781,7 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                     btn.textContent = 'Start Render';
                     btn.classList.add('btn-danger');
                     btn.classList.remove('bg-red-600', 'text-white', 'border-red-500');
-                    document.getElementById('recording-indicator').classList.add('hidden');
+                    wrapper.classList.remove('rendering-black-screen');
                     
                     document.querySelectorAll('#recording-indicator [style*="animation: none"]').forEach(el => {
                         el.style.animation = '';
@@ -6460,21 +6816,37 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                 }
 
         document.getElementById('btnRekam').addEventListener('click', async function() {
-            if (!isRecording) {
+            if (renderStartPending) return;
+            if (!isRecording && !isRenderingPlaylist) {
                 if (playlist.length === 0) {
                     showNotification('Harap tambahkan Audio terlebih dahulu!');
                     return;
                 }
-                if (window.showDirectoryPicker) {
+                renderStartPending = true;
+                if (window.top !== window.self) {
+                    exportDirectoryHandle = null;
+                    showNotification('Folder tidak bisa dipilih dari Studio karena AUDIONMIX terbuka di iframe. Hasil render akan masuk ke Unduhan browser. Untuk memilih lokasi per file, aktifkan Chrome > Setelan > Download > Tanyakan lokasi penyimpanan.');
+                } else if (window.isSecureContext && typeof window.showDirectoryPicker === 'function') {
                     try {
                         exportDirectoryHandle = await window.showDirectoryPicker({ mode: 'readwrite', id: 'audionmix_export_folder' });
+                        showNotification('Folder render dipilih: ' + (exportDirectoryHandle.name || 'folder pilihan'));
                     } catch (err) {
-                        console.warn('Pemilihan folder dibatalkan, akan menggunakan metode unduh per file.');
+                        if (err?.name === 'AbortError') {
+                            showNotification('Pemilihan folder dibatalkan. Hasil render akan masuk ke Unduhan browser.');
+                        } else {
+                            console.warn('Pemilihan folder gagal:', err);
+                            showNotification('Browser tidak mengizinkan pemilihan folder. Hasil render akan masuk ke Unduhan browser.');
+                        }
                     }
+                } else {
+                    showNotification('Browser ini tidak mendukung pemilihan folder langsung. Hasil render akan masuk ke Unduhan browser.');
                 }
                 isPlaying = false;
                 if (audioElement) audioElement.pause();
                 if (typeof updatePlayBtn === 'function') updatePlayBtn();
+                // Let the browser paint the folder guidance before CPU-heavy render setup begins.
+                await new Promise(resolve => setTimeout(resolve, 180));
+                renderStartPending = false;
                 if (state.render.method === 'gabung') startCombinedRenderProcess();
                 else startBatchRenderProcess();
             } else {
@@ -10369,5 +10741,9 @@ setVal('vizBarCountSlider', state.viz.barCount || 32);
 }
 </style>
 
+
+    
+    
+    
 </body>
 </html>
