@@ -7,9 +7,9 @@ const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const workerSource = fs.readFileSync(new URL("../render-spectrum-worker.js", import.meta.url), "utf8");
 
 test("single and combined MP4 rendering retain a constant frame clock and normal duration", () => {
-  assert.doesNotMatch(html, /new OfflineAudioContext\\s*\\(/,
+  assert.doesNotMatch(html, /new OfflineAudioContext\s*\(/,
     "offline rendering must not pause/resume an OfflineAudioContext once per video frame");
-  assert.doesNotMatch(html, /offlineCtx\\.(?:suspend|resume)\\s*\\(/,
+  assert.doesNotMatch(html, /offlineCtx\.(?:suspend|resume)\s*\(/,
     "per-frame OfflineAudioContext suspension must be removed");
 
   const combinedStart = html.indexOf("async function startCombinedRenderProcess()");
@@ -19,44 +19,44 @@ test("single and combined MP4 rendering retain a constant frame clock and normal
   const single = html.slice(singleStart, html.indexOf("function cleanupRecordingState()", singleStart));
 
   for (const [name, source] of [["combined", combined], ["single", single]]) {
-    assert.match(source, /const frameCount = Math\\.ceil\\(duration \\* fps\\)/,
+    assert.match(source, /const frameCount = Math\.ceil\(duration \* fps\)/,
       name + " renderer must produce the full number of frames for the source duration");
     assert.match(source, /frameIdx < frameCount && !abortOfflineRender/,
       name + " renderer must process every frame, not skip frames to run faster");
-    assert.match(source, /const currentTime(?:InTrack)? = frameIdx \\/ fps/,
+    assert.match(source, /const currentTime(?:InTrack)? = frameIdx \/ fps/,
       name + " renderer must use the original media timestamp for each frame");
-    assert.match(source, /duration: Math\\.max\\(1, Math\\.round\\(1000000 \\/ fps\\)\\)/,
+    assert.match(source, /duration: Math\.max\(1, Math\.round\(1000000 \/ fps\)\)/,
       name + " encoded frames must keep their original frame duration");
-    assert.match(source, /createAudionmixOfflineSpectrumReader\\(originalAudioBuffer\\)/,
+    assert.match(source, /createAudionmixOfflineSpectrumReader\(originalAudioBuffer\)/,
       name + " must read visualizer spectrum from the original decoded audio");
-    assert.match(source, /await updateOfflineSpectrum\\(frameIdx, fps, batchFrames\\)/,
+    assert.match(source, /await updateOfflineSpectrum\(frameIdx, fps, batchFrames\)/,
       name + " must obtain visualizer data in worker batches");
-    assert.match(source, /configureAudionmixVideoEncoder\\(videoEncoder/,
+    assert.match(source, /configureAudionmixVideoEncoder\(videoEncoder/,
       name + " must use the shared hardware-first encoder selection");
   }
 
-  assert.match(combined, /totalVideoFramesEncoded \\/ fps/,
+  assert.match(combined, /totalVideoFramesEncoded \/ fps/,
     "combined video timestamps must remain continuous across tracks");
-  assert.match(single, /timestamp: Math\\.round\\(currentTime \\* 1e6\\)/,
+  assert.match(single, /timestamp: Math\.round\(currentTime \* 1e6\)/,
     "single-track video timestamps must remain tied to media time");
-  assert.match(html, /totalAudioSamplesEncoded \\+= currentFrames/,
+  assert.match(html, /totalAudioSamplesEncoded \+= currentFrames/,
     "the original PCM audio sample count must remain unchanged");
-  assert.equal((html.match(/configureAudionmixVideoEncoder\\(videoEncoder/g) || []).length, 2,
+  assert.equal((html.match(/configureAudionmixVideoEncoder\(videoEncoder/g) || []).length, 2,
     "both render paths must share the same encoder policy");
 });
 
 test("render folder notice is forced visible and painted before render setup begins", () => {
-  assert.match(html, /#notification-modal \\{[\\s\\S]*?top: 82px;[\\s\\S]*?z-index: 2147483647;/,
+  assert.match(html, /#notification-modal \{[\s\S]*?top: 82px;[\s\S]*?z-index: 2147483647;/,
     "notification must sit below the app header and above app content");
-  assert.match(html, /notif\\.style\\.setProperty\\('display', 'block', 'important'\\)/,
+  assert.match(html, /notif\.style\.setProperty\('display', 'block', 'important'\)/,
     "notification must not inherit a hidden display state");
-  assert.match(html, /notif\\.style\\.setProperty\\('visibility', 'visible', 'important'\\)/,
+  assert.match(html, /notif\.style\.setProperty\('visibility', 'visible', 'important'\)/,
     "notification must explicitly remain visible");
-  assert.match(html, /notif\\.style\\.setProperty\\('z-index', '2147483647', 'important'\\)/,
+  assert.match(html, /notif\.style\.setProperty\('z-index', '2147483647', 'important'\)/,
     "notification must stay above all app stacking layers");
-  assert.match(html, /String\\(msg\\)\\.length > 100 \\? 10000 : 6000/,
+  assert.match(html, /String\(msg\)\.length > 100 \? 10000 : 6000/,
     "folder guidance must remain visible long enough to read");
-  assert.match(html, /await new Promise\\(resolve => setTimeout\\(resolve, 180\\)\\);[\\s\\S]*?startCombinedRenderProcess\\(\\)/,
+  assert.match(html, /await new Promise\(resolve => setTimeout\(resolve, 180\)\);[\s\S]*?startCombinedRenderProcess\(\)/,
     "the browser must get a paint opportunity before render initialization");
   assert.match(html, /let renderStartPending = false;/,
     "a short render-start delay must not allow duplicate starts");
@@ -67,7 +67,7 @@ test("1024-point fallback FFT retains the 1024-value visualizer input", () => {
   const helperEnd = html.indexOf("function forceGarbageCollection()", helperStart);
   assert.ok(helperStart >= 0 && helperEnd > helperStart, "offline FFT helper block must exist");
   const helperSource = html.slice(helperStart, helperEnd) +
-    "\\nglobalThis.__fftTest = { fillAudionmixOfflineSpectrum, AUDIONMIX_FFT_N, AUDIONMIX_FFT_HALF, AUDIONMIX_FFT_OUTPUT_BINS };";
+    "\nglobalThis.__fftTest = { fillAudionmixOfflineSpectrum, AUDIONMIX_FFT_N, AUDIONMIX_FFT_HALF, AUDIONMIX_FFT_OUTPUT_BINS };";
   const context = vm.createContext({});
   vm.runInContext(helperSource, context, { timeout: 5000 });
 
@@ -144,7 +144,7 @@ test("single and combined renderers share real-time, hardware-preferred H.264 se
   const helperEnd = html.indexOf("function forceGarbageCollection()", helperStart);
   assert.ok(helperStart >= 0 && helperEnd > helperStart, "shared encoder selector must exist");
   const helperSource = html.slice(helperStart, helperEnd) +
-    "\\nglobalThis.__selectEncoder = configureAudionmixVideoEncoder;";
+    "\nglobalThis.__selectEncoder = configureAudionmixVideoEncoder;";
   const context = vm.createContext({
     navigator: {
       mediaCapabilities: {
