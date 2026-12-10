@@ -4,11 +4,12 @@ import vm from "node:vm";
 import { test } from "node:test";
 
 const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+const workerSource = fs.readFileSync(new URL("../render-spectrum-worker.js", import.meta.url), "utf8");
 
 test("single and combined MP4 rendering retain a constant frame clock and normal duration", () => {
-  assert.doesNotMatch(html, /new OfflineAudioContext\s*\(/,
+  assert.doesNotMatch(html, /new OfflineAudioContext\\s*\\(/,
     "offline rendering must not pause/resume an OfflineAudioContext once per video frame");
-  assert.doesNotMatch(html, /offlineCtx\.(?:suspend|resume)\s*\(/,
+  assert.doesNotMatch(html, /offlineCtx\\.(?:suspend|resume)\\s*\\(/,
     "per-frame OfflineAudioContext suspension must be removed");
 
   const combinedStart = html.indexOf("async function startCombinedRenderProcess()");
@@ -18,62 +19,69 @@ test("single and combined MP4 rendering retain a constant frame clock and normal
   const single = html.slice(singleStart, html.indexOf("function cleanupRecordingState()", singleStart));
 
   for (const [name, source] of [["combined", combined], ["single", single]]) {
-    assert.match(source, /const frameCount = Math\.ceil\(duration \* fps\)/,
+    assert.match(source, /const frameCount = Math\\.ceil\\(duration \\* fps\\)/,
       name + " renderer must produce the full number of frames for the source duration");
     assert.match(source, /frameIdx < frameCount && !abortOfflineRender/,
       name + " renderer must process every frame, not skip frames to run faster");
-    assert.match(source, /const currentTime(?:InTrack)? = frameIdx \/ fps/,
+    assert.match(source, /const currentTime(?:InTrack)? = frameIdx \\/ fps/,
       name + " renderer must use the original media timestamp for each frame");
-    assert.match(source, /duration: Math\.max\(1, Math\.round\(1000000 \/ fps\)\)/,
+    assert.match(source, /duration: Math\\.max\\(1, Math\\.round\\(1000000 \\/ fps\\)\\)/,
       name + " encoded frames must keep their original frame duration");
-    assert.match(source, /createAudionmixOfflineSpectrumReader\(originalAudioBuffer\)/,
+    assert.match(source, /createAudionmixOfflineSpectrumReader\\(originalAudioBuffer\\)/,
       name + " must read visualizer spectrum from the original decoded audio");
+    assert.match(source, /await updateOfflineSpectrum\\(frameIdx, fps, batchFrames\\)/,
+      name + " must obtain visualizer data in worker batches");
+    assert.match(source, /configureAudionmixVideoEncoder\\(videoEncoder/,
+      name + " must use the shared hardware-first encoder selection");
   }
 
-  assert.match(combined, /totalVideoFramesEncoded \/ fps/,
+  assert.match(combined, /totalVideoFramesEncoded \\/ fps/,
     "combined video timestamps must remain continuous across tracks");
-  assert.match(single, /timestamp: Math\.round\(currentTime \* 1e6\)/,
+  assert.match(single, /timestamp: Math\\.round\\(currentTime \\* 1e6\\)/,
     "single-track video timestamps must remain tied to media time");
-  assert.match(html, /totalAudioSamplesEncoded \+= currentFrames/,
+  assert.match(html, /totalAudioSamplesEncoded \\+= currentFrames/,
     "the original PCM audio sample count must remain unchanged");
+  assert.equal((html.match(/configureAudionmixVideoEncoder\\(videoEncoder/g) || []).length, 2,
+    "both render paths must share the same encoder policy");
 });
 
 test("render folder notice is forced visible and painted before render setup begins", () => {
-  assert.match(html, /#notification-modal \{[\s\S]*?top: 82px;[\s\S]*?z-index: 2147483647;/,
+  assert.match(html, /#notification-modal \\{[\\s\\S]*?top: 82px;[\\s\\S]*?z-index: 2147483647;/,
     "notification must sit below the app header and above app content");
-  assert.match(html, /notif\.style\.setProperty\('display', 'block', 'important'\)/,
+  assert.match(html, /notif\\.style\\.setProperty\\('display', 'block', 'important'\\)/,
     "notification must not inherit a hidden display state");
-  assert.match(html, /notif\.style\.setProperty\('visibility', 'visible', 'important'\)/,
+  assert.match(html, /notif\\.style\\.setProperty\\('visibility', 'visible', 'important'\\)/,
     "notification must explicitly remain visible");
-  assert.match(html, /notif\.style\.setProperty\('z-index', '2147483647', 'important'\)/,
+  assert.match(html, /notif\\.style\\.setProperty\\('z-index', '2147483647', 'important'\\)/,
     "notification must stay above all app stacking layers");
-  assert.match(html, /String\(msg\)\.length > 100 \? 10000 : 6000/,
+  assert.match(html, /String\\(msg\\)\\.length > 100 \\? 10000 : 6000/,
     "folder guidance must remain visible long enough to read");
-  assert.match(html, /await new Promise\(resolve => setTimeout\(resolve, 180\)\);[\s\S]*?startCombinedRenderProcess\(\)/,
+  assert.match(html, /await new Promise\\(resolve => setTimeout\\(resolve, 180\\)\\);[\\s\\S]*?startCombinedRenderProcess\\(\\)/,
     "the browser must get a paint opportunity before render initialization");
   assert.match(html, /let renderStartPending = false;/,
     "a short render-start delay must not allow duplicate starts");
 });
 
-test("2048-point offline FFT returns the same 1024-bin spectrum shape", () => {
-  const helperStart = html.indexOf("// 2048-point offline FFT");
+test("1024-point fallback FFT retains the 1024-value visualizer input", () => {
+  const helperStart = html.indexOf("// 1024-point FFT halves render-time analysis work");
   const helperEnd = html.indexOf("function forceGarbageCollection()", helperStart);
   assert.ok(helperStart >= 0 && helperEnd > helperStart, "offline FFT helper block must exist");
   const helperSource = html.slice(helperStart, helperEnd) +
-    "\nglobalThis.__fftTest = { fillAudionmixOfflineSpectrum, AUDIONMIX_FFT_N, AUDIONMIX_FFT_HALF };";
+    "\\nglobalThis.__fftTest = { fillAudionmixOfflineSpectrum, AUDIONMIX_FFT_N, AUDIONMIX_FFT_HALF, AUDIONMIX_FFT_OUTPUT_BINS };";
   const context = vm.createContext({});
   vm.runInContext(helperSource, context, { timeout: 5000 });
 
-  const { fillAudionmixOfflineSpectrum, AUDIONMIX_FFT_N, AUDIONMIX_FFT_HALF } = context.__fftTest;
-  assert.equal(AUDIONMIX_FFT_N, 2048);
-  assert.equal(AUDIONMIX_FFT_HALF, 1024);
+  const { fillAudionmixOfflineSpectrum, AUDIONMIX_FFT_N, AUDIONMIX_FFT_HALF, AUDIONMIX_FFT_OUTPUT_BINS } = context.__fftTest;
+  assert.equal(AUDIONMIX_FFT_N, 1024);
+  assert.equal(AUDIONMIX_FFT_HALF, 512);
+  assert.equal(AUDIONMIX_FFT_OUTPUT_BINS, 1024);
 
   const sampleRate = 48000;
   const samples = Float32Array.from(
     { length: sampleRate },
     (_, i) => Math.sin(2 * Math.PI * 440 * i / sampleRate) * 0.05
   );
-  const output = new Uint8Array(AUDIONMIX_FFT_HALF);
+  const output = new Uint8Array(AUDIONMIX_FFT_OUTPUT_BINS);
   for (let frame = 0; frame < 12; frame++) {
     fillAudionmixOfflineSpectrum([samples], sampleRate, 0.5 + frame / 30, output);
   }
@@ -81,9 +89,82 @@ test("2048-point offline FFT returns the same 1024-bin spectrum shape", () => {
   for (let i = 1; i < output.length; i++) {
     if (output[i] > output[peakIndex]) peakIndex = i;
   }
-  const expectedBin = 440 / (sampleRate / AUDIONMIX_FFT_N);
-  assert.ok(Math.abs(peakIndex - expectedBin) <= 2,
-    "440 Hz tone should remain in its correct frequency region");
+  const fftBin = 440 / (sampleRate / AUDIONMIX_FFT_N);
+  const expectedOutputBin = fftBin * (AUDIONMIX_FFT_OUTPUT_BINS - 1) / (AUDIONMIX_FFT_HALF - 1);
+  assert.ok(Math.abs(peakIndex - expectedOutputBin) <= 4,
+    "440 Hz tone should remain in its correct interpolated frequency region");
   assert.ok(output[peakIndex] > 100,
     "offline spectrum should preserve a visible signal level");
+});
+
+test("spectrum worker calculates batched 440 Hz spectra without copying the full track", () => {
+  let posted = null;
+  const workerScope = {
+    postMessage(message) {
+      posted = message;
+    }
+  };
+  const context = vm.createContext({ self: workerScope });
+  vm.runInContext(workerSource, context, { timeout: 5000 });
+  assert.equal(typeof workerScope.onmessage, "function");
+
+  const sampleRate = 48000;
+  const samples = Float32Array.from(
+    { length: sampleRate },
+    (_, i) => Math.sin(2 * Math.PI * 440 * i / sampleRate) * 0.05
+  );
+  workerScope.onmessage({
+    data: {
+      id: 7,
+      startFrame: 24,
+      fps: 30,
+      frameCount: 3,
+      sampleRate,
+      totalSamples: samples.length,
+      sourceStartSample: 0,
+      channels: [samples]
+    }
+  });
+
+  assert.equal(posted.id, 7);
+  assert.equal(posted.outputBins, 1024);
+  const output = new Uint8Array(posted.spectra);
+  assert.equal(output.length, 3 * 1024, "worker must return one full spectrum for each requested frame");
+  let peakIndex = 0;
+  for (let i = 1; i < 1024; i++) {
+    if (output[i] > output[peakIndex]) peakIndex = i;
+  }
+  const expected = (440 / (sampleRate / 1024)) * (1023 / 511);
+  assert.ok(Math.abs(peakIndex - expected) <= 4, "worker must retain the source tone's frequency region");
+  assert.ok(output[peakIndex] > 100, "worker spectrum should retain a visible signal level");
+});
+
+test("single and combined renderers share real-time, hardware-preferred H.264 selection", async () => {
+  const helperStart = html.indexOf("async function configureAudionmixVideoEncoder");
+  const helperEnd = html.indexOf("function forceGarbageCollection()", helperStart);
+  assert.ok(helperStart >= 0 && helperEnd > helperStart, "shared encoder selector must exist");
+  const helperSource = html.slice(helperStart, helperEnd) +
+    "\\nglobalThis.__selectEncoder = configureAudionmixVideoEncoder;";
+  const context = vm.createContext({
+    navigator: {
+      mediaCapabilities: {
+        encodingInfo: async () => ({ supported: true, powerEfficient: true, smooth: true })
+      }
+    },
+    VideoEncoder: {
+      isConfigSupported: async config => ({ supported: true, config })
+    },
+    console: { info() {} }
+  });
+  vm.runInContext(helperSource, context, { timeout: 5000 });
+  const encoder = { configure(config) { this.config = config; } };
+  const selected = await context.__selectEncoder(encoder, {
+    width: 1920, height: 1080, fps: 30, bitrate: 5000000, bitrateMode: "variable"
+  });
+  assert.equal(selected.powerEfficient, true);
+  assert.equal(encoder.config.hardwareAcceleration, "prefer-hardware");
+  assert.equal(encoder.config.latencyMode, "realtime");
+  assert.equal(selected.encoderPath, "hardware-preferred");
+  assert.doesNotMatch(helperSource, /prefer-software/,
+    "the optimized engine must not explicitly choose software encoding");
 });
