@@ -227,11 +227,11 @@ test("render completion status replaces MP4 finishing label as soon as the file 
   assert.ok(singleClose >= 0 && singleSaved > singleClose, "single-track folder output must display saved status after the stream closes");
 });
 
-test("render status overlay is forcibly hidden after cleanup despite the Tailwind flex utility", () => {
+test("render status overlay is forcibly hidden after cleanup and can be shown again for the next render", () => {
   const helperStart = html.indexOf("function setRecordingIndicatorVisible(visible)");
   const helperEnd = html.indexOf("function cleanupRecordingState()", helperStart);
   assert.ok(helperStart >= 0 && helperEnd > helperStart, "shared render-indicator visibility helper must exist");
-  const helper = html.slice(helperStart, helperEnd) + "\\nglobalThis.__setRecordingIndicatorVisible = setRecordingIndicatorVisible;";
+  const helper = html.slice(helperStart, helperEnd) + "\nglobalThis.__setRecordingIndicatorVisible = setRecordingIndicatorVisible;";
 
   const classNames = new Set(["hidden", "flex"]);
   const inlineStyles = {};
