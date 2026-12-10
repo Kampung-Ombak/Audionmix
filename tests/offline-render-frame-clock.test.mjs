@@ -130,13 +130,14 @@ test("spectrum worker calculates batched 440 Hz spectra without copying the full
   assert.equal(posted.outputBins, 1024);
   const output = new Uint8Array(posted.spectra);
   assert.equal(output.length, 3 * 1024, "worker must return one full spectrum for each requested frame");
+  const lastFrame = output.subarray(2 * 1024);
   let peakIndex = 0;
-  for (let i = 1; i < 1024; i++) {
-    if (output[i] > output[peakIndex]) peakIndex = i;
+  for (let i = 1; i < lastFrame.length; i++) {
+    if (lastFrame[i] > lastFrame[peakIndex]) peakIndex = i;
   }
   const expected = (440 / (sampleRate / 1024)) * (1023 / 511);
   assert.ok(Math.abs(peakIndex - expected) <= 4, "worker must retain the source tone's frequency region");
-  assert.ok(output[peakIndex] > 100, "worker spectrum should retain a visible signal level");
+  assert.ok(lastFrame[peakIndex] > 100, "worker spectrum should retain a visible signal level after smoothing");
 });
 
 test("single and combined renderers share real-time, hardware-preferred H.264 selection", async () => {
