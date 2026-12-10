@@ -37,6 +37,8 @@
         .render-control-bar .render-start:hover { background:rgba(239,68,68,.12); }
         .render-sep { width:1px; height:18px; background:var(--border-color); flex:0 0 auto; }
         #recording-indicator { pointer-events:none; }
+        /* Force the completed render overlay off even though its markup also carries Tailwind's flex utility. */
+        #recording-indicator.hidden { display:none !important; }
         #canvas-wrapper.rendering-black-screen { background:#000 !important; }
         #canvas-wrapper.rendering-black-screen #background-drop-hint,
         #canvas-wrapper.rendering-black-screen #viz-resize-guides,
@@ -5781,8 +5783,7 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                     btn.classList.remove('btn-danger');
                     btn.classList.add('bg-red-600', 'text-white', 'border-red-500');
                     
-                    const indicator = document.getElementById('recording-indicator');
-                    indicator.classList.remove('hidden');
+                    setRecordingIndicatorVisible(true);
         
                     while (renderQueueIndex < playlist.length && !abortOfflineRender && isRenderingPlaylist) {
                         await renderSingleTrack(renderQueueIndex);
@@ -5816,8 +5817,7 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                     btn.classList.remove('btn-danger');
                     btn.classList.add('bg-red-600', 'text-white', 'border-red-500');
         
-                    const indicator = document.getElementById('recording-indicator');
-                    indicator.classList.remove('hidden');
+                    setRecordingIndicatorVisible(true);
                     wrapper.classList.add('rendering-black-screen');
                     
                     let originalCanvas = canvas;
@@ -6738,7 +6738,23 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                     }
                 }
 
-        function cleanupRecordingState() {
+        function setRecordingIndicatorVisible(visible) {
+                    const indicator = document.getElementById('recording-indicator');
+                    if (!indicator) return;
+                    if (visible) {
+                        indicator.classList.remove('hidden');
+                        indicator.style.setProperty('display', 'flex', 'important');
+                        indicator.style.setProperty('visibility', 'visible', 'important');
+                        indicator.setAttribute('aria-hidden', 'false');
+                    } else {
+                        indicator.classList.add('hidden');
+                        indicator.style.setProperty('display', 'none', 'important');
+                        indicator.style.setProperty('visibility', 'hidden', 'important');
+                        indicator.setAttribute('aria-hidden', 'true');
+                    }
+                }
+
+                function cleanupRecordingState() {
                     disposeAudionmixOfflineSpectrumReader();
                     isRecording = false;
                     isOfflineRendering = false;
@@ -6752,7 +6768,7 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                     btn.textContent = 'Start Render';
                     btn.classList.add('btn-danger');
                     btn.classList.remove('bg-red-600', 'text-white', 'border-red-500');
-                    document.getElementById('recording-indicator').classList.add('hidden');
+                    setRecordingIndicatorVisible(false);
                     wrapper.classList.remove('rendering-black-screen');
                     
                     document.querySelectorAll('#recording-indicator [style*="animation: none"]').forEach(el => {
