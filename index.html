@@ -5655,17 +5655,18 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                 : (width >= 1920
                     ? ["avc1.4D4028", "avc1.42E028", "avc1.640028", "avc1.4D402A", "avc1.42E02A", "avc1.64002A"]
                     : ["avc1.4D401F", "avc1.42E01F", "avc1.64001F", "avc1.4D4028", "avc1.42E028"]);
-            const candidates = [];
-            for (const codec of profiles) {
-                candidates.push({ ...base, codec, hardwareAcceleration: "prefer-hardware" });
-            }
-            for (const candidate of candidates.slice()) {
+
+            const hardwareCandidates = profiles.map(codec => ({
+                ...base, codec, hardwareAcceleration: "prefer-hardware"
+            }));
+            const candidates = [...hardwareCandidates];
+            for (const candidate of hardwareCandidates) {
                 const withoutBitrateMode = { ...candidate };
                 delete withoutBitrateMode.bitrateMode;
                 candidates.push(withoutBitrateMode);
             }
-            // Browser-default is only a compatibility fallback when a browser rejects
-            // the explicit hardware preference. We never ask for prefer-software.
+            // Browser-default is only a compatibility fallback when the browser rejects
+            // the explicit hardware preference. We never request prefer-software.
             for (const codec of profiles) {
                 candidates.push({ ...base, codec });
                 const withoutBitrateMode = { ...base, codec };
@@ -5673,12 +5674,13 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                 candidates.push(withoutBitrateMode);
             }
 
-            let firstSupported = null;
+            const supportedChoices = [];
             let lastError = null;
             for (const candidate of candidates) {
                 try {
                     const support = await VideoEncoder.isConfigSupported(candidate);
                     if (!support?.supported) continue;
+
                     let efficiency = null;
                     if (navigator.mediaCapabilities && typeof navigator.mediaCapabilities.encodingInfo === "function") {
                         try {
@@ -5691,14 +5693,9 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                             });
                         } catch (_) {}
                     }
+
                     const configured = { ...candidate, ...(support.config || {}) };
-                    try {
-                        encoder.configure(configured);
-                    } catch (configureError) {
-                        lastError = configureError;
-                        continue;
-                    }
-                    const result = {
+                    const choice = {
                         config: configured,
                         powerEfficient: efficiency?.supported === true && efficiency?.powerEfficient === true,
                         smooth: efficiency?.supported === true && efficiency?.smooth === true,
@@ -5706,20 +5703,35 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                             ? "hardware-preferred"
                             : "browser-default"
                     };
-                    if (result.powerEfficient || !firstSupported) firstSupported = result;
-                    if (result.powerEfficient) {
-                        console.info("[AUDIONMIX] Power-efficient H.264 encoding capability reported.", result);
-                        return result;
+
+                    if (choice.powerEfficient) {
+                        try {
+                            encoder.configure(configured);
+                            console.info("[AUDIONMIX] Power-efficient H.264 encoding capability reported.", choice);
+                            return choice;
+                        } catch (configureError) {
+                            lastError = configureError;
+                            continue;
+                        }
                     }
+                    supportedChoices.push(choice);
                 } catch (probeError) {
                     lastError = probeError;
                 }
             }
 
-            if (firstSupported) {
-                console.info("[AUDIONMIX] H.264 encoder selected; power efficiency not confirmed by MediaCapabilities.", firstSupported);
-                return firstSupported;
+            // Configure only once, after probing. Prefer the first hardware-requested
+            // profile when MediaCapabilities cannot confirm a power-efficient path.
+            for (const choice of supportedChoices) {
+                try {
+                    encoder.configure(choice.config);
+                    console.info("[AUDIONMIX] H.264 encoder selected; power efficiency not confirmed by MediaCapabilities.", choice);
+                    return choice;
+                } catch (configureError) {
+                    lastError = configureError;
+                }
             }
+
             throw new Error(
                 "Browser/GPU tidak menemukan encoder H.264 yang cocok untuk " + width + "x" + height +
                 " pada " + fps + " FPS. " + (lastError?.message || "Coba gunakan Chrome/Edge terbaru atau pilih 1080p.")
