@@ -300,3 +300,75 @@ test("render status overlay is forcibly hidden after cleanup and can be shown ag
   assert.match(html.slice(combinedStart, combinedEnd),
     /setRecordingIndicatorVisible\(true\)/, "combined rendering must explicitly show the overlay");
 });
+
+test("live preview returns immediately after MP4 muxing and before stream close completes", () => {
+  const helperStart = html.indexOf("function setRecordingIndicatorVisible(visible)");
+  const helperEnd = html.indexOf("function cleanupRecordingState()", helperStart);
+  assert.ok(helperStart >= 0 && helperEnd > helperStart, "render visibility and preview restoration helpers must exist");
+  const helperSource = html.slice(helperStart, helperEnd) +
+    "\\nglobalThis.__restoreAudionmixPreview = restoreAudionmixPreviewAfterEncoding;";
+
+  const indicatorClasses = new Set(["hidden"]);
+  const indicatorStyles = {};
+  const indicator = {
+    classList: {
+      add(name) { indicatorClasses.add(name); },
+      remove(name) { indicatorClasses.delete(name); }
+    },
+    style: {
+      setProperty(name, value, priority) { indicatorStyles[name] = { value, priority }; }
+    },
+    setAttribute() {}
+  };
+  const wrapperClasses = new Set(["rendering-black-screen"]);
+  const previewCalls = [];
+  const context = vm.createContext({
+    canvas: { offscreen: true },
+    ctx: { offscreen: true },
+    isOfflineRendering: true,
+    isRecording: true,
+    realtimeAnalyser: { frequencyBinCount: 1024 },
+    analyser: null,
+    dataArray: null,
+    wrapper: {
+      classList: {
+        remove(name) { wrapperClasses.delete(name); previewCalls.push("remove:" + name); }
+      }
+    },
+    document: { getElementById: id => id === "recording-indicator" ? indicator : null },
+    Uint8Array
+  });
+  vm.runInContext(helperSource, context, { timeout: 5000 });
+  const previewCanvas = { style: { display: "none" } };
+  const previewContext = { preview: true };
+  context.__restoreAudionmixPreview(previewCanvas, previewContext);
+
+  assert.equal(context.canvas, previewCanvas, "the visible HTML canvas must be restored");
+  assert.equal(context.ctx, previewContext, "the visible canvas context must be restored");
+  assert.equal(previewCanvas.style.display, "block", "the preview canvas must be displayed again");
+  assert.equal(wrapperClasses.has("rendering-black-screen"), false, "the black render backdrop must be removed");
+  assert.equal(context.isOfflineRendering, false, "the preview frame loop must resume");
+  assert.equal(context.isRecording, false, "the offline recording flag must be cleared");
+  assert.equal(context.dataArray.length, 1024, "the live analyser buffer must be restored");
+  assert.equal(indicatorClasses.has("hidden"), true, "the blocking render status must be hidden");
+  assert.deepEqual(indicatorStyles.display, { value: "none", priority: "important" });
+
+  const combinedStart = html.indexOf("async function startCombinedRenderProcess()");
+  const singleStart = html.indexOf("async function renderSingleTrack(trackIndex)");
+  const combinedEnd = html.indexOf("async function createAudionmixAudioEncoder", combinedStart);
+  const singleEnd = html.indexOf("function setRecordingIndicatorVisible(visible)", singleStart);
+  const combined = html.slice(combinedStart, singleStart);
+  const single = html.slice(singleStart, singleEnd);
+
+  const combinedFinalize = combined.indexOf("muxer.finalize()");
+  const combinedRestore = combined.indexOf("restoreAudionmixPreviewAfterEncoding(originalCanvas, originalCtx)", combinedFinalize);
+  const combinedClose = combined.lastIndexOf("await writableStream.close()");
+  assert.ok(combinedFinalize >= 0 && combinedRestore > combinedFinalize && combinedClose > combinedRestore,
+    "combined preview must return after muxer finalization and before waiting for folder close");
+
+  const singleFinalize = single.indexOf("muxer.finalize()");
+  const singleRestore = single.indexOf("restoreAudionmixPreviewAfterEncoding(originalCanvas, originalCtx)", singleFinalize);
+  const singleClose = single.indexOf("await singleWritableStream.close()");
+  assert.ok(singleFinalize >= 0 && singleRestore > singleFinalize && singleClose > singleRestore,
+    "single-track preview must return after muxer finalization and before waiting for folder close");
+});
