@@ -225,6 +225,25 @@ test("render completion status replaces MP4 finishing label as soon as the file 
   const singleClose = single.indexOf("await singleWritableStream.close()");
   const singleSaved = single.indexOf("Tersimpan:", singleClose);
   assert.ok(singleClose >= 0 && singleSaved > singleClose, "single-track folder output must display saved status after the stream closes");
+
+  const combinedFolderHide = combined.indexOf("setRecordingIndicatorVisible(false)", combinedClose);
+  assert.ok(combinedFolderHide > combinedClose,
+    "combined folder output must hide the finishing overlay as soon as the file stream closes");
+  const combinedDownload = combined.indexOf("statusIndicator.textContent = 'RENDER SELESAI — UNDUHAN DIMULAI'");
+  const combinedDownloadHide = combined.indexOf("setRecordingIndicatorVisible(false)", combinedDownload);
+  const combinedReport = combined.indexOf("await reportStudioRenderedBlob", combinedDownload);
+  assert.ok(combinedDownload >= 0 && combinedDownloadHide > combinedDownload &&
+    (combinedReport < 0 || combinedDownloadHide < combinedReport),
+    "combined download must hide the overlay before proof reporting");
+
+  const singleStreamHide = single.indexOf("setRecordingIndicatorVisible(false)", singleClose);
+  const singleStreamReport = single.indexOf("await reportStudioRenderedBlob", singleClose);
+  assert.ok(singleStreamHide > singleClose && singleStreamHide < singleStreamReport,
+    "single-track streamed output must hide the overlay after close and before proof reporting");
+  const singleReport = single.lastIndexOf("await reportStudioRenderedBlob");
+  const singleHideBeforeReport = single.lastIndexOf("setRecordingIndicatorVisible(false)", singleReport);
+  assert.ok(singleHideBeforeReport >= 0 && singleHideBeforeReport < singleReport,
+    "single-track file output must hide the overlay before proof hashing/reporting");
 });
 
 test("render status overlay is forcibly hidden after cleanup and can be shown again for the next render", () => {
