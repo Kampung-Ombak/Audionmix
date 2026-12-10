@@ -4003,6 +4003,7 @@ body[data-theme] .workspace input[type="range"]::-moz-range-progress { backgroun
         let isRecording = false;
         let renderStartPending = false;
         let abortOfflineRender = false;
+        let activeOfflineSpectrumReader = null;
         let exportDirectoryHandle = null;
         let muxer = null;
         let videoEncoder = null;
@@ -5429,8 +5430,9 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
         // 2048-point offline FFT keeps the same 1024-bin spectrum as the live analyser.
         // Render-time analysis reads the decoded PCM directly; it does not wait for an
         // OfflineAudioContext suspend/resume cycle for every frame.
-        const AUDIONMIX_FFT_N = 2048;
-        const AUDIONMIX_FFT_HALF = 1024;
+        const AUDIONMIX_FFT_N = 1024;
+        const AUDIONMIX_FFT_HALF = 512;
+        const AUDIONMIX_FFT_OUTPUT_BINS = 1024;
         const audionmixFFTRe = new Float32Array(AUDIONMIX_FFT_N);
         const audionmixFFTIm = new Float32Array(AUDIONMIX_FFT_N);
         const audionmixFFTHann = new Float32Array(AUDIONMIX_FFT_N);
@@ -5515,26 +5517,213 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                 const raw = Math.max(0, Math.min(255, ((db + 100) / 70) * 255));
                 // Preserve the live analyser's smoothingTimeConstant of 0.68.
                 audionmixFFTSmooth[i] = audionmixFFTSmooth[i] * 0.68 + raw * 0.32;
-                out[i] = audionmixFFTSmooth[i] | 0;
             }
-            for (let i = bins; i < out.length; i++) out[i] = 0;
+
+            // Keep the visualizer's existing 1024-value input while using half as many
+            // FFT bins. Interpolation preserves its layout; it does not invent detail.
+            const outputLength = out.length;
+            for (let i = 0; i < outputLength; i++) {
+                const position = outputLength > 1 ? i * (bins - 1) / (outputLength - 1) : 0;
+                const lower = Math.floor(position);
+                const upper = Math.min(bins - 1, lower + 1);
+                const fraction = position - lower;
+                out[i] = Math.round(
+                    audionmixFFTSmooth[lower] * (1 - fraction) +
+                    audionmixFFTSmooth[upper] * fraction
+                );
+            }
+        }
+
+        function disposeAudionmixOfflineSpectrumReader() {
+            if (activeOfflineSpectrumReader) {
+                try { activeOfflineSpectrumReader.dispose(); } catch (_) {}
+                activeOfflineSpectrumReader = null;
+            }
         }
 
         function createAudionmixOfflineSpectrumReader(audioBuffer) {
+            disposeAudionmixOfflineSpectrumReader();
             const channelData = Array.from(
                 { length: audioBuffer.numberOfChannels },
                 (_, index) => audioBuffer.getChannelData(index)
             );
-            dataArray = new Uint8Array(AUDIONMIX_FFT_HALF);
+            dataArray = new Uint8Array(AUDIONMIX_FFT_OUTPUT_BINS);
             audionmixFFTSmooth.fill(0);
-            // drawCanvas() keeps using the same analyser interface, but spectrum values
-            // are filled synchronously from the decoded PCM before each timestamped frame.
             analyser = {
                 getByteFrequencyData(target) {
                     if (target && target !== dataArray) target.set(dataArray.subarray(0, target.length));
                 }
             };
-            return (time) => fillAudionmixOfflineSpectrum(channelData, audioBuffer.sampleRate, time, dataArray);
+
+            let worker = null;
+            let workerFailed = false;
+            let nextRequestId = 1;
+            const pending = new Map();
+            try {
+                if (typeof Worker === "function") {
+                    worker = new Worker(new URL("./render-spectrum-worker.js", document.baseURI), {
+                        name: "AUDIONMIX render spectrum"
+                    });
+                }
+            } catch (error) {
+                console.warn("[AUDIONMIX] Spectrum worker unavailable; using local fallback.", error);
+            }
+
+            if (worker) {
+                worker.onmessage = (event) => {
+                    const message = event.data || {};
+                    const task = pending.get(message.id);
+                    if (!task) return;
+                    pending.delete(message.id);
+                    if (message.error) task.reject(new Error(message.error));
+                    else task.resolve(new Uint8Array(message.spectra));
+                };
+                worker.onerror = (event) => {
+                    workerFailed = true;
+                    const error = new Error(event.message || "SPECTRUM_WORKER_FAILED");
+                    pending.forEach(task => task.reject(error));
+                    pending.clear();
+                    try { worker.terminate(); } catch (_) {}
+                    worker = null;
+                };
+            }
+
+            function renderBatchLocally(startFrame, fps, frameCount) {
+                const result = new Uint8Array(frameCount * AUDIONMIX_FFT_OUTPUT_BINS);
+                for (let frame = 0; frame < frameCount; frame++) {
+                    fillAudionmixOfflineSpectrum(channelData, audioBuffer.sampleRate, (startFrame + frame) / fps, dataArray);
+                    result.set(dataArray, frame * AUDIONMIX_FFT_OUTPUT_BINS);
+                }
+                return result;
+            }
+
+            const reader = async function (startFrame, fps, frameCount) {
+                if (!worker || workerFailed) return renderBatchLocally(startFrame, fps, frameCount);
+                const sampleRate = audioBuffer.sampleRate;
+                const firstCenter = Math.max(0, Math.min(audioBuffer.length - 1, Math.round(startFrame / fps * sampleRate)));
+                const lastCenter = Math.max(0, Math.min(audioBuffer.length - 1, Math.round((startFrame + frameCount - 1) / fps * sampleRate)));
+                const sourceStartSample = Math.max(0, firstCenter - AUDIONMIX_FFT_N + 1);
+                const sourceEndSample = Math.min(audioBuffer.length, lastCenter + 1);
+                const blocks = channelData.map(channel => channel.slice(sourceStartSample, sourceEndSample));
+                const id = nextRequestId++;
+
+                try {
+                    return await new Promise((resolve, reject) => {
+                        pending.set(id, { resolve, reject });
+                        try {
+                            worker.postMessage({
+                                id, startFrame, fps, frameCount, sampleRate,
+                                totalSamples: audioBuffer.length,
+                                sourceStartSample,
+                                channels: blocks
+                            }, blocks.map(block => block.buffer));
+                        } catch (error) {
+                            pending.delete(id);
+                            reject(error);
+                        }
+                    });
+                } catch (error) {
+                    console.warn("[AUDIONMIX] Spectrum worker batch failed; using local fallback.", error);
+                    workerFailed = true;
+                    try { worker?.terminate(); } catch (_) {}
+                    worker = null;
+                    return renderBatchLocally(startFrame, fps, frameCount);
+                }
+            };
+
+            reader.dispose = () => {
+                try { worker?.terminate(); } catch (_) {}
+                worker = null;
+                pending.forEach(task => task.reject(new Error("SPECTRUM_WORKER_DISPOSED")));
+                pending.clear();
+                if (activeOfflineSpectrumReader === reader) activeOfflineSpectrumReader = null;
+            };
+            activeOfflineSpectrumReader = reader;
+            return reader;
+        }
+
+        async function configureAudionmixVideoEncoder(encoder, options) {
+            const width = options.width;
+            const height = options.height;
+            const fps = options.fps;
+            const bitrate = Math.max(2500000, Number(options.bitrate) || 8000000);
+            const base = { width, height, bitrate, framerate: fps, latencyMode: "realtime" };
+            if (options.bitrateMode) base.bitrateMode = options.bitrateMode;
+
+            const profiles = width >= 2560
+                ? ["avc1.4D4032", "avc1.42E032", "avc1.640032", "avc1.4D4033", "avc1.42E033", "avc1.640033", "avc1.4D4034", "avc1.42E034", "avc1.640034"]
+                : (width >= 1920
+                    ? ["avc1.4D4028", "avc1.42E028", "avc1.640028", "avc1.4D402A", "avc1.42E02A", "avc1.64002A"]
+                    : ["avc1.4D401F", "avc1.42E01F", "avc1.64001F", "avc1.4D4028", "avc1.42E028"]);
+            const candidates = [];
+            for (const codec of profiles) {
+                candidates.push({ ...base, codec, hardwareAcceleration: "prefer-hardware" });
+            }
+            for (const candidate of candidates.slice()) {
+                const withoutBitrateMode = { ...candidate };
+                delete withoutBitrateMode.bitrateMode;
+                candidates.push(withoutBitrateMode);
+            }
+            // Browser-default is only a compatibility fallback when a browser rejects
+            // the explicit hardware preference. We never ask for prefer-software.
+            for (const codec of profiles) {
+                candidates.push({ ...base, codec });
+                const withoutBitrateMode = { ...base, codec };
+                delete withoutBitrateMode.bitrateMode;
+                candidates.push(withoutBitrateMode);
+            }
+
+            let firstSupported = null;
+            let lastError = null;
+            for (const candidate of candidates) {
+                try {
+                    const support = await VideoEncoder.isConfigSupported(candidate);
+                    if (!support?.supported) continue;
+                    let efficiency = null;
+                    if (navigator.mediaCapabilities && typeof navigator.mediaCapabilities.encodingInfo === "function") {
+                        try {
+                            efficiency = await navigator.mediaCapabilities.encodingInfo({
+                                type: "record",
+                                video: {
+                                    contentType: 'video/mp4; codecs="' + candidate.codec + '"',
+                                    width, height, bitrate, framerate: fps
+                                }
+                            });
+                        } catch (_) {}
+                    }
+                    const configured = { ...candidate, ...(support.config || {}) };
+                    try {
+                        encoder.configure(configured);
+                    } catch (configureError) {
+                        lastError = configureError;
+                        continue;
+                    }
+                    const result = {
+                        config: configured,
+                        powerEfficient: efficiency?.supported === true && efficiency?.powerEfficient === true,
+                        smooth: efficiency?.supported === true && efficiency?.smooth === true,
+                        encoderPath: candidate.hardwareAcceleration === "prefer-hardware"
+                            ? "hardware-preferred"
+                            : "browser-default"
+                    };
+                    if (result.powerEfficient || !firstSupported) firstSupported = result;
+                    if (result.powerEfficient) {
+                        console.info("[AUDIONMIX] Power-efficient H.264 encoding capability reported.", result);
+                        return result;
+                    }
+                } catch (probeError) {
+                    lastError = probeError;
+                }
+            }
+
+            if (firstSupported) {
+                console.info("[AUDIONMIX] H.264 encoder selected; power efficiency not confirmed by MediaCapabilities.", firstSupported);
+                return firstSupported;
+            }
+            throw new Error(
+                "Browser/GPU tidak menemukan encoder H.264 yang cocok untuk " + width + "x" + height +
+                " pada " + fps + " FPS. " + (lastError?.message || "Coba gunakan Chrome/Edge terbaru atau pilih 1080p.")
+            );
         }
 
         function forceGarbageCollection() {
@@ -5700,55 +5889,16 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                             }
                         });
         
-                        // Probe beberapa profil H.264 dan mode akselerasi.
-                        // Jangan mengunci render pada hardware encoder: sebagian GPU/browser
-                        // hanya mendukung profil tertentu atau justru lebih stabil dengan software.
-                        const baseVideoConfig = {
+                        const encoderSelection = await configureAudionmixVideoEncoder(videoEncoder, {
                             width: renderWidth,
                             height: renderHeight,
-                            bitrate: Math.max(2500000, Number(state.render.targetBitrate) || 8000000),
-                            framerate: renderFps
-                        };
-                        if (state.render.bitrateMode) baseVideoConfig.bitrateMode = state.render.bitrateMode;
-                        const videoCandidates = [];
-                        const codecProfiles = renderWidth >= 2560
-                            ? ['avc1.4D4032', 'avc1.42E032', 'avc1.640032', 'avc1.4D4033', 'avc1.42E033', 'avc1.640033', 'avc1.4D4034', 'avc1.42E034', 'avc1.640034']
-                            : (renderWidth >= 1920
-                                ? ['avc1.4D4028', 'avc1.42E028', 'avc1.640028', 'avc1.4D402A', 'avc1.42E02A', 'avc1.64002A']
-                                : ['avc1.4D401F', 'avc1.42E01F', 'avc1.64001F', 'avc1.4D4028', 'avc1.42E028']);
-                        for (const codec of codecProfiles) {
-                            videoCandidates.push({ ...baseVideoConfig, codec, hardwareAcceleration: 'prefer-hardware' });
-                            videoCandidates.push({ ...baseVideoConfig, codec });
-                            videoCandidates.push({ ...baseVideoConfig, codec, hardwareAcceleration: 'prefer-software' });
-                        }
-                        // Beberapa implementasi WebCodecs menolak bitrateMode meski codec didukung.
-                        const candidatesWithoutBitrateMode = videoCandidates.map(c => {
-                            const copy = { ...c };
-                            delete copy.bitrateMode;
-                            return copy;
+                            fps: renderFps,
+                            bitrate: state.render.targetBitrate,
+                            bitrateMode: state.render.bitrateMode
                         });
-                        videoCandidates.push(...candidatesWithoutBitrateMode);
-
-                        let selectedVideoConfig = null;
-                        let lastVideoConfigError = null;
-                        for (const candidate of videoCandidates) {
-                            try {
-                                const support = await VideoEncoder.isConfigSupported(candidate);
-                                if (support && support.supported) {
-                                    try {
-                                        videoEncoder.configure(support.config || candidate);
-                                        selectedVideoConfig = support.config || candidate;
-                                        break;
-                                    } catch (configureError) {
-                                        lastVideoConfigError = configureError;
-                                    }
-                                }
-                            } catch (probeError) {
-                                lastVideoConfigError = probeError;
-                            }
-                        }
-                        if (!selectedVideoConfig) {
-                            throw new Error('Browser/GPU tidak menemukan konfigurasi H.264 yang cocok untuk ' + renderWidth + 'x' + renderHeight + ' pada ' + renderFps + ' FPS. ' + (lastVideoConfigError?.message || 'Coba gunakan Chrome/Edge terbaru atau pilih 1080p.'));
+                        console.info("[AUDIONMIX] Combined render encoder:", encoderSelection);
+                        if (!encoderSelection.powerEfficient) {
+                            statusIndicator.textContent = "ENCODER H.264 DIPILIH — efisiensi GPU belum terkonfirmasi";
                         }
         
                         audioEncoder = await createAudionmixAudioEncoder({
@@ -5872,6 +6022,8 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                             statusIndicator.textContent = 'RENDER VIDEO... 0%';
                             
                             const updateOfflineSpectrum = createAudionmixOfflineSpectrumReader(originalAudioBuffer);
+                            let spectrumBatch = null;
+                            let spectrumBatchStart = -1;
         
                             const fps = renderFps;
                             forceGarbageCollection();
@@ -5883,7 +6035,13 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                             while (frameIdx < frameCount && !abortOfflineRender) {
                                 const currentTimeInTrack = frameIdx / fps;
                                 window.offlineCurrentTime = currentTimeInTrack;
-                                updateOfflineSpectrum(currentTimeInTrack);
+                                if (!spectrumBatch || frameIdx >= spectrumBatchStart + spectrumBatch.length / AUDIONMIX_FFT_OUTPUT_BINS) {
+                                    spectrumBatchStart = frameIdx;
+                                    const batchFrames = Math.min(30, frameCount - frameIdx);
+                                    spectrumBatch = await updateOfflineSpectrum(frameIdx, fps, batchFrames);
+                                }
+                                const spectrumOffset = (frameIdx - spectrumBatchStart) * AUDIONMIX_FFT_OUTPUT_BINS;
+                                dataArray.set(spectrumBatch.subarray(spectrumOffset, spectrumOffset + AUDIONMIX_FFT_OUTPUT_BINS));
 
                                 if (state.overlay.type === 'video' && state.overlay.element) {
                                     state.overlay.element.currentTime = window.offlineCurrentTime % state.overlay.element.duration;
@@ -5927,6 +6085,7 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                                     await new Promise(resolve => setTimeout(resolve, 5));
                                 }
                             }
+                            updateOfflineSpectrum.dispose();
                         }
         
                         if (abortOfflineRender) {
@@ -6259,47 +6418,17 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                             }
                         });
                         
-                        // --- CEK DUKUNGAN CERDAS (PROBING) UNTUK 1080p ---
-                        let videoConfig = {
-                            codec: 'avc1.64002A', // High Profile Level 4.2 (Ideal & Mendukung 1080p 60fps)
-                            width: renderWidth, 
+                        const encoderSelection = await configureAudionmixVideoEncoder(videoEncoder, {
+                            width: renderWidth,
                             height: renderHeight,
+                            fps: renderFps,
                             bitrate: state.render.targetBitrate,
-                            framerate: renderFps,
-                            bitrateMode: state.render.bitrateMode,
-                            hardwareAcceleration: 'prefer-hardware', // Paksa hardware encoding
-                            latencyMode: 'realtime' // Mesin render baru: utamakan kecepatan encoding
-                        };
-        
-                        // MESIN RENDER BARU: gunakan hardware encoding saja.
-                        // Fallback software dihapus karena dapat membuat render sangat lambat.
-                        const videoCandidates = renderWidth >= 2560
-                            ? [
-                                { ...videoConfig, codec: 'avc1.4D4032' },
-                                { ...videoConfig, codec: 'avc1.42E032' },
-                                { ...videoConfig, codec: 'avc1.640032' },
-                                { ...videoConfig, codec: 'avc1.4D4033' },
-                                { ...videoConfig, codec: 'avc1.42E033' },
-                                { ...videoConfig, codec: 'avc1.640033' }
-                            ]
-                            : [
-                                { ...videoConfig, codec: 'avc1.4D402A' },
-                                { ...videoConfig, codec: 'avc1.42E02A' },
-                                { ...videoConfig, codec: 'avc1.64002A' }
-                            ];
-                        let selectedVideoConfig = null;
-                        for (const candidate of videoCandidates) {
-                            if (candidate.bitrateMode === undefined) delete candidate.bitrateMode;
-                            try {
-                                const support = await window.VideoEncoder.isConfigSupported(candidate);
-                                if (support.supported) { selectedVideoConfig = candidate; break; }
-                            } catch (_) {}
+                            bitrateMode: state.render.bitrateMode
+                        });
+                        console.info("[AUDIONMIX] Single-track render encoder:", encoderSelection);
+                        if (!encoderSelection.powerEfficient) {
+                            indicator.textContent = "ENCODER H.264 DIPILIH — efisiensi GPU belum terkonfirmasi";
                         }
-                        if (!selectedVideoConfig) {
-                            throw new Error('Browser tidak mendukung encoding video H.264 pada resolusi/FPS yang dipilih.');
-                        }
-                        videoConfig = selectedVideoConfig;
-                        videoEncoder.configure(videoConfig);
         
                         audioEncoder = await createAudionmixAudioEncoder({
                             sampleRate: targetSampleRate,
@@ -6387,6 +6516,8 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                         }
         
                         const updateOfflineSpectrum = createAudionmixOfflineSpectrumReader(originalAudioBuffer);
+                        let spectrumBatch = null;
+                        let spectrumBatchStart = -1;
         
                         const fps = renderFps;
                         forceGarbageCollection();
@@ -6441,6 +6572,7 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                                 await new Promise(resolve => setTimeout(resolve, 5));
                             }
                         }
+                        updateOfflineSpectrum.dispose();
         
                         if (abortOfflineRender) return;
                         indicator.textContent = 'FINISHING...';
@@ -6525,6 +6657,7 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                 }
 
         function cleanupRecordingState() {
+                    disposeAudionmixOfflineSpectrumReader();
                     isRecording = false;
                     isOfflineRendering = false;
                     window.renderFullDurationBase = 0;
