@@ -6542,7 +6542,13 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                         while (frameIdx < frameCount && !abortOfflineRender) {
                             const currentTime = frameIdx / fps;
                             window.offlineCurrentTime = currentTime;
-                            updateOfflineSpectrum(currentTime);
+                            if (!spectrumBatch || frameIdx >= spectrumBatchStart + spectrumBatch.length / AUDIONMIX_FFT_OUTPUT_BINS) {
+                                spectrumBatchStart = frameIdx;
+                                const batchFrames = Math.min(30, frameCount - frameIdx);
+                                spectrumBatch = await updateOfflineSpectrum(frameIdx, fps, batchFrames);
+                            }
+                            const spectrumOffset = (frameIdx - spectrumBatchStart) * AUDIONMIX_FFT_OUTPUT_BINS;
+                            dataArray.set(spectrumBatch.subarray(spectrumOffset, spectrumOffset + AUDIONMIX_FFT_OUTPUT_BINS));
 
                             if (state.overlay.type === 'video' && state.overlay.element) {
                                 state.overlay.element.currentTime = window.offlineCurrentTime % state.overlay.element.duration;
