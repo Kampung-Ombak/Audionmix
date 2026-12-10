@@ -38,6 +38,12 @@ jobs:
           const html = fs.readFileSync(htmlPath, "utf8");
           if (!/<title\b[^>]*>\s*[^<]+<\/title>/i.test(html)) throw new Error("HTML title is missing");
 
+          const renderWorkerPath = path.join(root, "render-spectrum-worker.js");
+          if (!fs.existsSync(renderWorkerPath)) throw new Error("Missing AUDIONMIX render spectrum worker");
+          const renderWorkerCheck = spawnSync(process.execPath, ["--check", renderWorkerPath], { encoding: "utf8" });
+          if (renderWorkerCheck.status !== 0) throw new Error("AUDIONMIX render spectrum worker syntax failed: " + (renderWorkerCheck.stderr || renderWorkerCheck.stdout));
+          console.log("PASS: AUDIONMIX render spectrum worker syntax.");
+
           const authPath = path.join(root, "core-app-auth.js");
           if (!fs.existsSync(authPath)) throw new Error("Missing CORE app auth client");
           const authCode = fs.readFileSync(authPath, "utf8");
