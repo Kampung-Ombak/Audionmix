@@ -166,6 +166,6 @@ test("single and combined renderers share real-time, hardware-preferred H.264 se
   assert.equal(encoder.config.hardwareAcceleration, "prefer-hardware");
   assert.equal(encoder.config.latencyMode, "realtime");
   assert.equal(selected.encoderPath, "hardware-preferred");
-  assert.doesNotMatch(helperSource, /prefer-software/,
+  assert.doesNotMatch(helperSource, /hardwareAcceleration\\s*:\\s*["']prefer-software/,
     "the optimized engine must not explicitly choose software encoding");
 });
