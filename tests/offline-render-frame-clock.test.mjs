@@ -216,8 +216,11 @@ test("render completion status replaces MP4 finishing label as soon as the file 
   assert.ok(singleDone >= 0 && singleReport > singleDone, "single-track download must show completed before proof hashing/reporting");
 
   const combinedClose = combined.indexOf("await writableStream.close()");
+  const combinedCloseStatus = combined.lastIndexOf("MP4 SELESAI — MENUTUP FILE...", combinedClose);
   const combinedSaved = combined.indexOf("Tersimpan:", combinedClose);
-  assert.ok(combinedClose >= 0 && combinedSaved > combinedClose, "combined folder output must display saved status after the stream closes");
+  assert.ok(combinedClose >= 0 && combinedCloseStatus >= 0 && combinedCloseStatus < combinedClose,
+    "combined folder output must leave the MP4 muxing state before waiting for the file stream to close");
+  assert.ok(combinedSaved > combinedClose, "combined folder output must display saved status after the stream closes");
 
   const singleClose = single.indexOf("await singleWritableStream.close()");
   const singleSaved = single.indexOf("Tersimpan:", singleClose);
