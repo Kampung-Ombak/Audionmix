@@ -6128,6 +6128,10 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                         }
                         
                         if (streamTarget instanceof Mp4Muxer.FileSystemWritableFileStreamTarget) {
+                            // MP4 container is finalized; do not leave the old muxing label
+                            // on screen while the File System stream completes its close.
+                            statusIndicator.textContent = 'MP4 SELESAI — MENUTUP FILE...';
+                            playlistIndicator.textContent = 'MP4 selesai disusun. Menyelesaikan penyimpanan ke folder...';
                             await writableStream.close();
                             statusIndicator.textContent = `Tersimpan: ${downloadName}`;
                             playlistIndicator.textContent = 'File MP4 sudah tersimpan.';
