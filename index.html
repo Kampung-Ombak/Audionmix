@@ -5427,7 +5427,7 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
             }
             return segments;
         }
-        // 2048-point offline FFT keeps the same 1024-bin spectrum as the live analyser.
+        // 1024-point FFT halves render-time analysis work; the existing 1024-bin visualizer input is interpolated.
         // Render-time analysis reads the decoded PCM directly; it does not wait for an
         // OfflineAudioContext suspend/resume cycle for every frame.
         const AUDIONMIX_FFT_N = 1024;
