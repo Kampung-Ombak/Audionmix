@@ -306,7 +306,7 @@ test("live preview returns immediately after MP4 muxing and before stream close 
   const helperEnd = html.indexOf("function cleanupRecordingState()", helperStart);
   assert.ok(helperStart >= 0 && helperEnd > helperStart, "render visibility and preview restoration helpers must exist");
   const helperSource = html.slice(helperStart, helperEnd) +
-    "\\nglobalThis.__restoreAudionmixPreview = restoreAudionmixPreviewAfterEncoding;";
+    "\nglobalThis.__restoreAudionmixPreview = restoreAudionmixPreviewAfterEncoding;";
 
   const indicatorClasses = new Set(["hidden"]);
   const indicatorStyles = {};
