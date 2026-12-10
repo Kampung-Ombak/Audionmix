@@ -155,6 +155,7 @@ test("single and combined renderers share real-time, hardware-preferred H.264 se
     VideoEncoder: {
       isConfigSupported: async config => ({ supported: true, config })
     },
+    performance: { now: () => 0 },
     console: { info() {} }
   });
   vm.runInContext(helperSource, context, { timeout: 5000 });
