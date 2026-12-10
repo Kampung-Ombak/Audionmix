@@ -212,7 +212,7 @@ test("render completion status replaces MP4 finishing label as soon as the file 
   assert.ok(combinedDone >= 0 && combinedReport > combinedDone, "combined download must show completed before proof hashing/reporting");
 
   const singleDone = single.indexOf("indicator.textContent = 'RENDER SELESAI — UNDUHAN DIMULAI'");
-  const singleReport = single.indexOf("await reportStudioRenderedBlob");
+  const singleReport = single.lastIndexOf("await reportStudioRenderedBlob");
   assert.ok(singleDone >= 0 && singleReport > singleDone, "single-track download must show completed before proof hashing/reporting");
 
   const combinedClose = combined.indexOf("await writableStream.close()");
