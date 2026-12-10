@@ -6122,7 +6122,8 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                         statusIndicator.textContent = 'FINISHING — MENYUSUN MP4...';
                         playlistIndicator.textContent = 'Menyusun kontainer MP4...';
                         muxer.finalize();
-                        
+                        restoreAudionmixPreviewAfterEncoding(originalCanvas, originalCtx);
+
                         if (writableStream && !(streamTarget instanceof Mp4Muxer.FileSystemWritableFileStreamTarget)) {
                             try { await writableStream.close(); } catch(e){}
                         }
@@ -6651,6 +6652,7 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                         
                         indicator.textContent = 'FINISHING — MENYUSUN MP4...';
                         muxer.finalize();
+                        restoreAudionmixPreviewAfterEncoding(originalCanvas, originalCtx);
                         muxer = null;
 
                         let blob = null;
@@ -6761,7 +6763,25 @@ document.getElementById('vizBarCountSlider').addEventListener('input', (e) => { 
                     }
                 }
 
-                function cleanupRecordingState() {
+function restoreAudionmixPreviewAfterEncoding(previewCanvas, previewContext) {
+                    // Encoding and MP4 muxing are complete. Restore the live preview before
+                    // awaiting File System Access stream.close(), which can take extra time.
+                    if (previewCanvas) {
+                        canvas = previewCanvas;
+                        if (previewContext) ctx = previewContext;
+                        if (previewCanvas.style) previewCanvas.style.display = 'block';
+                    }
+                    wrapper.classList.remove('rendering-black-screen');
+                    isOfflineRendering = false;
+                    isRecording = false;
+                    if (realtimeAnalyser) {
+                        analyser = realtimeAnalyser;
+                        dataArray = new Uint8Array(realtimeAnalyser.frequencyBinCount);
+                    }
+                    setRecordingIndicatorVisible(false);
+                }
+
+                                function cleanupRecordingState() {
                     setRecordingIndicatorVisible(false);
                     disposeAudionmixOfflineSpectrumReader();
                     isRecording = false;
